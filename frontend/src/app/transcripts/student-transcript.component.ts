@@ -1,5 +1,7 @@
 import { Component, DestroyRef, ElementRef, HostListener, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
+import { faFileExcel, faPenToSquare, faRotateLeft } from '@fortawesome/free-solid-svg-icons';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, debounceTime, distinctUntilChanged, of, Subject, Subscription, switchMap } from 'rxjs';
@@ -12,6 +14,7 @@ import { ToastService } from '../core/toast/toast.service';
 import { createTranscriptDraft, hasTranscriptCustomizations, prepareTranscriptRecord, transcriptRecordError } from './transcript-edit';
 import { academicGpa, BILINGUAL_EVALUATIONS, BILINGUAL_SUBJECTS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotal, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
 import type { TranscriptPdfFormat } from './transcript-pdf';
+import { IbTranscriptImportComponent } from './ib-transcript-import.component';
 
 type TranscriptType = 'bilingual' | 'bilingual-gpa' | 'international' | 'ib';
 type TranscriptSemester = 'semester1' | 'semester2';
@@ -19,7 +22,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
 
 @Component({
   selector: 'app-student-transcript',
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, FontAwesomeModule, IbTranscriptImportComponent],
   template: `
     <section class="mx-auto max-w-[1500px]">
       <div class="no-print flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
@@ -200,10 +203,23 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                     <button type="button" class="rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="savingRecord()" (click)="cancelEditing()">{{ t('workspace.cancel') }}</button>
                     <button type="button" class="rounded-lg bg-[#32124f] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="savingRecord()" (click)="saveEditing()">{{ t(savingRecord() ? 'transcript.editor.saving' : 'transcript.editor.save') }}</button>
                   } @else {
-                    <button type="button" class="rounded-lg px-4 py-2.5 text-sm font-semibold text-[#8b2727] hover:bg-red-50 disabled:opacity-40"
+                    @if (activeTranscriptType() === 'ib') {
+                      <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-[#6d3a91] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50"
+                        [disabled]="resetSaving() || exporting()" (click)="openIbImport(record)">
+                        <fa-icon [icon]="importIcon" aria-hidden="true" />
+                        <span>{{ t('transcript.import.button') }}</span>
+                      </button>
+                    }
+                    <button type="button" class="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-[#8b2727] hover:bg-red-50 disabled:opacity-40"
                       [disabled]="resetSaving() || exporting() || !hasSavedChanges(record.record)" [attr.title]="hasSavedChanges(record.record) ? null : t('transcript.reset.alreadyDefault')"
-                      (click)="openReset(record)">{{ t('transcript.reset.button') }}</button>
-                    <button type="button" class="rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="resetSaving() || exporting()" (click)="beginEditing(record)">{{ t(activeTranscriptType() === 'ib' ? 'transcript.editor.editIb' : 'transcript.editor.editInline') }}</button>
+                      (click)="openReset(record)">
+                      <fa-icon [icon]="resetIcon" aria-hidden="true" />
+                      <span>{{ t('transcript.reset.button') }}</span>
+                    </button>
+                    <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="resetSaving() || exporting()" (click)="beginEditing(record)">
+                      <fa-icon [icon]="editIcon" aria-hidden="true" />
+                      <span>{{ t(activeTranscriptType() === 'ib' ? 'transcript.editor.editIb' : 'transcript.editor.editInline') }}</span>
+                    </button>
                   }
                 </div>
               </div>
@@ -606,6 +622,9 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
           }
         </section>
       }
+      @if (ibImportSource(); as source) {
+        <app-ib-transcript-import [source]="source" (closed)="closeIbImport($event)" (imported)="ibImported()" />
+      }
       <dialog #resetDialog class="no-print m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-xl border-0 bg-white p-0 text-[#35293b] shadow-[0_28px_90px_rgba(36,24,47,0.3)]"
         aria-labelledby="transcript-reset-title" aria-describedby="transcript-reset-description" (cancel)="cancelReset($event)">
         <div class="p-6">
@@ -650,6 +669,9 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
   `,
 })
 export class StudentTranscriptComponent {
+  readonly importIcon = faFileExcel;
+  readonly resetIcon = faRotateLeft;
+  readonly editIcon = faPenToSquare;
   private readonly resetDialog = viewChild.required<ElementRef<HTMLDialogElement>>('resetDialog');
   private readonly destroyRef = inject(DestroyRef);
   private readonly service = inject(TranscriptsService);
@@ -667,6 +689,7 @@ export class StudentTranscriptComponent {
   readonly selectedYears = signal<string[]>([]);
   readonly selectedSemester = signal<TranscriptSemesterFilter>('all');
   readonly editDraft = signal<TranscriptRecord | null>(null);
+  readonly ibImportSource = signal<SchoolTranscript | null>(null);
   readonly savingRecord = signal(false);
   readonly editError = signal('');
   readonly gradeCorrectionYear = signal('');
@@ -763,7 +786,7 @@ export class StudentTranscriptComponent {
       const studentId = this.selectedStudentId();
       this.preferences.excludedSubjectCodes();
       if (studentId) untracked(() => {
-        if (this.editDraft()) this.pendingTranscriptReload = true;
+        if (this.editDraft() || this.ibImportSource()) this.pendingTranscriptReload = true;
         else this.loadTranscript(studentId);
       });
       onCleanup(() => this.transcriptRequest?.unsubscribe());
@@ -932,7 +955,7 @@ export class StudentTranscriptComponent {
   }
 
   beginEditing(record: SchoolTranscript): void {
-    if (!record.canEditRecord || this.editDraft() || this.savingRecord() || this.resetSaving() || this.exporting()) return;
+    if (!record.canEditRecord || this.editDraft() || this.savingRecord() || this.resetSaving() || this.exporting() || this.ibImportSource()) return;
     this.yearsBeforeEditing = [...this.selectedYears()];
     this.editDraft.set(createTranscriptDraft(record));
     this.gradeCorrectionYear.set('');
@@ -1015,6 +1038,7 @@ export class StudentTranscriptComponent {
   }
 
   canLeaveTranscript(): boolean {
+    if (this.ibImportSource()) { this.toast.error(this.t('transcript.import.finish')); return false; }
     if (this.resetSaving()) { this.toast.error(this.t('transcript.reset.inProgress')); return false; }
     if (!this.editDraft()) return true;
     this.toast.error(this.t('transcript.editor.finishEditing'));
@@ -1023,7 +1047,7 @@ export class StudentTranscriptComponent {
 
   @HostListener('window:beforeunload', ['$event'])
   protectUnsavedChanges(event: BeforeUnloadEvent): void {
-    if (this.editDraft() || this.resetSaving()) { event.preventDefault(); event.returnValue = ''; }
+    if (this.editDraft() || this.resetSaving() || this.ibImportSource()) { event.preventDefault(); event.returnValue = ''; }
   }
 
   openReset(record: SchoolTranscript): void {
@@ -1071,6 +1095,22 @@ export class StudentTranscriptComponent {
   reload(): void {
     const studentId = this.selectedStudentId();
     if (studentId) this.loadTranscript(studentId);
+  }
+
+  openIbImport(record: SchoolTranscript): void {
+    if (!record.canEditRecord || !record.studentProfileId || this.activeTranscriptType() !== 'ib' || this.loading() ||
+        this.editDraft() || this.savingRecord() || this.resetSaving() || this.exporting() || this.ibImportSource()) return;
+    this.ibImportSource.set(structuredClone(record));
+  }
+
+  closeIbImport(refresh = false): void {
+    this.ibImportSource.set(null);
+    if (refresh || this.pendingTranscriptReload) { this.pendingTranscriptReload = false; this.reload(); }
+  }
+
+  ibImported(): void {
+    this.closeIbImport(true);
+    this.toast.success(this.t('transcript.import.saved'));
   }
 
   selectTranscriptType(type: TranscriptType): void {

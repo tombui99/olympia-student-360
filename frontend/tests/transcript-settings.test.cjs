@@ -281,6 +281,7 @@ test('inline editing blocks leaving with an active draft and cancel restores the
   const messages = [];
   const component = Object.assign(Object.create(StudentTranscriptComponent.prototype), {
     editDraft: signal({ revision: 7, years: [] }), savingRecord: signal(false), resetSaving: signal(false), editError: signal(''), gradeCorrectionYear: signal(''),
+    ibImportSource: signal(null),
     selectedYears: signal(['2027-2028']), yearsBeforeEditing: ['2026-2027'],
     pendingTranscriptReload: false, toast: { error: message => messages.push(message) }, t: key => key,
   });
