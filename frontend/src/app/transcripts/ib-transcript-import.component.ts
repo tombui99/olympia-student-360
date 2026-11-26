@@ -1,12 +1,14 @@
 import { AfterViewInit, Component, DestroyRef, ElementRef, EventEmitter, Input, Output, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import type { HttpErrorResponse } from '@angular/common/http';
+import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../core/language/language.service';
 import { SchoolTranscript, TranscriptsService } from './transcripts.service';
 import type { IbImportPreview } from './ib-transcript-excel';
 
 @Component({
   selector: 'app-ib-transcript-import',
+  imports: [FormsModule],
   template: `
     <dialog #dialog class="no-print m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-6xl overflow-hidden rounded-2xl border border-[#d8cede] bg-white p-0 text-[#32124f] shadow-2xl backdrop:bg-[#241331]/50"
       aria-labelledby="ib-import-title" aria-describedby="ib-import-description" (cancel)="cancel($event)">
@@ -34,6 +36,10 @@ import type { IbImportPreview } from './ib-transcript-excel';
               <button type="button" class="mt-3 rounded-lg border border-[#d8cede] px-4 py-2.5 text-sm font-semibold disabled:opacity-50"
                 [disabled]="busy() || needsReload()" (click)="fileInput.click()">{{ t('transcript.import.chooseFile') }}</button>
               @if (fileName()) { <p class="mt-2 break-all text-sm text-[#706477]">{{ fileName() }}</p> }
+              <details class="mt-3 text-sm text-[#706477]"><summary class="cursor-pointer font-semibold text-[#6d3a91]">{{ t('transcript.import.schoolFormatLabel') }}</summary>
+                <p class="mt-2">{{ t('transcript.import.schoolFormatHelp') }}</p>
+                <label class="mt-2 block font-semibold">{{ t('transcript.import.schoolYearLabel') }}<input class="mt-1 block w-full rounded-lg border border-[#d8cede] bg-white px-3 py-2 text-[#32124f]" placeholder="2025-2026" maxlength="9" [(ngModel)]="schoolYear1" [disabled]="busy()" /></label>
+              </details>
             </section>
           </div>
           <p class="rounded-lg bg-[#faf7ec] p-3 text-sm leading-6 text-[#6e5519]">{{ t('transcript.import.updateHelp') }} {{ t('transcript.import.blankHelp') }}</p>
@@ -53,7 +59,7 @@ import type { IbImportPreview } from './ib-transcript-excel';
                   @if (result.issues.length > 100) { <p class="mt-2">{{ t('transcript.import.moreErrors') }}</p> }
                 </div>
               } @else if (!error()) {
-                <p role="status" class="mt-3 rounded-lg bg-green-50 p-3 text-sm font-semibold text-green-800">{{ t('transcript.import.valid').replace('{count}', '' + result.rows.length) }}</p>
+                <p role="status" class="mt-3 rounded-lg bg-green-50 p-3 text-sm font-semibold text-green-800">{{ t('transcript.import.valid').replace('{count}', '' + (result.rows.length + (result.historicalRows?.length || 0) + (result.studyRows?.length || 0))) }}</p>
               }
               @if (result.rows.length) {
                 <p class="mt-4 text-sm text-[#706477]">{{ t('transcript.import.previewHelp') }}</p>
@@ -64,7 +70,7 @@ import type { IbImportPreview } from './ib-transcript-excel';
                       <th class="p-2">{{ t('transcript.subject') }}</th><th class="p-2">HL/SL</th><th class="p-2">{{ t('transcript.editor.predicted') }}</th>
                       <th class="p-2">Term 1</th><th class="p-2">Term 2</th><th class="p-2">Term 3</th><th class="p-2">Term 4</th>
                     </tr></thead>
-                    <tbody>@for (row of result.rows; track row.row) {
+                    <tbody>@for (row of result.rows; track row.academicYear + ':' + row.subjectCode) {
                       <tr class="border-t border-[#e8e1eb]">
                         <td class="p-2">{{ row.row }}</td><td class="p-2">{{ row.academicYear }}</td><td class="p-2">{{ row.gradeLevel }}</td>
                         <td class="p-2"><span class="block font-semibold">{{ row.subjectName }}</span><span class="text-xs text-[#706477]">{{ row.subjectCode }}</span></td>
@@ -74,6 +80,28 @@ import type { IbImportPreview } from './ib-transcript-excel';
                     }</tbody>
                   </table>
                 </div>
+              }
+              @if (result.historicalRows?.length) {
+                <h4 class="mt-5 font-semibold">{{ t('transcript.history.title') }}</h4>
+                <div class="mt-2 max-h-72 overflow-auto rounded-lg border border-[#ded6e3]">
+                  <table class="w-full min-w-[900px] text-left text-sm"><thead class="sticky top-0 bg-[#f1eaf4]"><tr>
+                    <th class="p-2">{{ t('transcript.import.row') }}</th><th class="p-2">{{ t('transcript.schoolYear') }}</th><th class="p-2">{{ t('transcript.grade') }}</th><th class="p-2">{{ t('transcript.subject') }}</th><th class="p-2">{{ t('transcript.history.scale') }}</th><th class="p-2">S1F</th><th class="p-2">S2F</th><th class="p-2">YR</th><th class="p-2">{{ t('transcript.credit') }}</th>
+                  </tr></thead><tbody>@for (row of result.historicalRows; track row.row) {
+                    <tr class="border-t border-[#e8e1eb]"><td class="p-2">{{ row.row }}</td><td class="p-2">{{ row.academicYear }}</td><td class="p-2">{{ row.gradeLevel }}</td><td class="p-2"><strong>{{ row.subjectName }}</strong><span class="block text-xs text-[#706477]">{{ row.schoolName }}</span></td><td class="p-2">{{ t('transcript.history.scales.' + row.scale) }}</td><td class="p-2">{{ row.semester1 || '—' }}</td><td class="p-2">{{ row.semester2 || '—' }}</td><td class="p-2">{{ row.fullYear || '—' }}</td><td class="p-2">{{ row.credit }}</td></tr>
+                  }</tbody></table>
+                </div>
+              }
+              @if (result.studyRows?.length) {
+                <h4 class="mt-5 font-semibold">{{ t('transcript.history.studyTitle') }}</h4>
+                @for (year of result.studyRows; track year.academicYear) {
+                  <div class="mt-2 rounded-lg border border-[#ded6e3] p-3 text-sm"><strong>{{ year.academicYear }} · {{ year.gradeLevel }} · {{ year.schoolName }}</strong>
+                    <p class="mt-1 whitespace-pre-line">{{ year.studyNotes }}</p>
+                    @if (year.sourceTranscriptUrl) { <p class="mt-1 break-all">{{ year.sourceTranscriptUrl }}</p> }
+                    @if (year.displayMode === 'narrative') { <p class="mt-1 font-semibold">{{ t('transcript.history.narrative') }}</p> }
+                    @if (year.ibCorePoints != null) { <p class="mt-1">{{ t('transcript.editor.corePoints') }}: {{ year.ibCorePoints }}</p> }
+                    @if (year.ibPredictedTotal) { <p class="mt-1">{{ t('transcript.history.predictedTotal') }}: {{ year.ibPredictedTotal }}</p> }
+                  </div>
+                }
               }
             </section>
           }
@@ -89,7 +117,8 @@ import type { IbImportPreview } from './ib-transcript-excel';
 export class IbTranscriptImportComponent implements AfterViewInit {
   @Input({ required: true }) source!: SchoolTranscript;
   @Output() readonly closed = new EventEmitter<boolean>();
-  @Output() readonly imported = new EventEmitter<void>();
+  @Output() readonly imported = new EventEmitter<string[]>();
+  schoolYear1 = '';
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly language = inject(LanguageService);
   private readonly service = inject(TranscriptsService);
@@ -133,13 +162,13 @@ export class IbTranscriptImportComponent implements AfterViewInit {
     input.value = ''; // Allow retrying the same corrected file.
     if (!file || this.busy() || this.needsReload()) return;
     this.preview.set(null); this.error.set(''); this.fileName.set(file.name);
-    if (!/\.xlsx$/i.test(file.name) || !file.size || file.size > 2 * 1024 * 1024) {
+    if (!/\.xlsx$/i.test(file.name) || !file.size || file.size > 10 * 1024 * 1024) {
       this.error.set(this.t('transcript.import.fileError')); return;
     }
     this.parsing.set(true);
     try {
       const { readIbExcel } = await import('./ib-transcript-excel');
-      this.preview.set(await readIbExcel(await file.arrayBuffer(), this.source));
+      this.preview.set(await readIbExcel(await file.arrayBuffer(), this.source, { year1: this.schoolYear1 }));
     } catch { this.error.set(this.t('transcript.import.fileError')); }
     finally { this.parsing.set(false); }
   }
@@ -149,7 +178,7 @@ export class IbTranscriptImportComponent implements AfterViewInit {
     if (!this.source.canEditRecord || !this.source.studentProfileId || !record || this.busy() || this.needsReload()) return;
     this.saving.set(true); this.error.set('');
     this.service.saveRecord(this.source.studentProfileId, record).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-      next: () => { this.saving.set(false); this.dialog().nativeElement.close(); this.imported.emit(); },
+      next: () => { this.saving.set(false); this.dialog().nativeElement.close(); this.imported.emit(record.years.map(year => year.academicYear)); },
       error: response => {
         this.saving.set(false);
         if (response.status === 409) this.needsReload.set(true);

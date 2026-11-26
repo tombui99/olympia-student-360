@@ -1,8 +1,8 @@
-import { PDFDict, PDFDocument, PDFFont, PDFName, PDFNumber, PDFPage, rgb } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFFont, PDFName, PDFNumber, PDFPage, PDFString, rgb } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { formatTranscriptScore } from './grading-scale';
 import type { SchoolTranscript, SchoolTranscriptGrade, TranscriptSubject } from './transcripts.service';
-import { academicGpa, BILINGUAL_EVALUATIONS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotal, ibPredictionYear, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
+import { academicGpa, BILINGUAL_EVALUATIONS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibPredictionYear, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
 
 export type TranscriptPdfFormat = 'bilingual' | 'bilingual-gpa' | 'international' | 'ib';
 
@@ -29,7 +29,7 @@ export const TRANSCRIPT_LETTERHEADS: Record<TranscriptPdfFormat, string> = {
 
 interface GradeRecord extends SchoolTranscriptGrade { academicYear: string; showAverage?: boolean; }
 interface SubjectRow { subject: TranscriptSubject; lines: string[]; height: number; continued?: boolean; }
-interface GradeBlock { grade: GradeRecord; rows: SubjectRow[]; continued: boolean; height: number; }
+interface GradeBlock { grade: GradeRecord; rows: SubjectRow[]; continued: boolean; height: number; narrativeLines?: string[]; }
 interface EvaluationRow { label: string; cells: string[][]; height: number; }
 interface ColumnLayout { x: number; subjectWidth: number; centers: readonly number[]; }
 interface GpaLayout { left: ColumnLayout; right: ColumnLayout; divider: number; ruleRight: number; }
@@ -129,6 +129,7 @@ class TranscriptPdfRenderer {
     if (this.options.format === 'bilingual') await this.renderTenPoint();
     else if (this.options.format === 'ib') await this.renderIb();
     else await this.renderGpa(this.grades);
+    await this.renderStudySummaries();
     if (this.options.format !== 'bilingual' && this.record.record?.notes && (this.options.format === 'ib' || this.noteLines(8.3).length > 3)) await this.renderNotes();
   }
 
@@ -228,7 +229,7 @@ class TranscriptPdfRenderer {
 
   private score(value: number | null | undefined, subject?: TranscriptSubject, tenPoint = false): string {
     if (value == null || !Number.isFinite(value)) return '';
-    if (subject && isPassFail(subject.subjectCode, tenPoint)) return value >= 50
+    if (subject && (subject.isPassFail || isPassFail(subject.subjectCode, tenPoint))) return value >= 50
       ? tenPoint ? 'Đạt/Passed' : 'Pass' : tenPoint ? 'Chưa đạt/Not passed' : 'Fail';
     return tenPoint ? (value / 10).toFixed(1) : formatTranscriptScore(value, 'letter');
   }
@@ -244,6 +245,17 @@ class TranscriptPdfRenderer {
     const blocks: GradeBlock[] = [];
     for (const grade of grades) {
       const headingHeight = gpaAtBottom ? 37 : 25;
+      const entry = this.record.record?.years.find(year => year.academicYear === grade.academicYear);
+      if (entry?.displayMode === 'narrative') {
+        const lines = [entry.schoolName, entry.studyNotes, entry.sourceTranscriptUrl ? `Original transcript: ${entry.sourceTranscriptUrl}` : null]
+          .filter((value): value is string => !!value).flatMap(value => value.split(/\r?\n/).flatMap(line => this.wrap(line, 250, size)));
+        const capacity = Math.max(1, Math.floor((maxHeight - headingHeight) / (size + 1.7)));
+        for (let offset = 0; offset < Math.max(lines.length, 1); offset += capacity) {
+          const narrativeLines = lines.slice(offset, offset + capacity);
+          blocks.push({ grade, rows: [], narrativeLines, continued: offset > 0, height: headingHeight + narrativeLines.length * (size + 1.7) });
+        }
+        continue;
+      }
       let block: GradeBlock = { grade, rows: [], continued: false, height: headingHeight };
       for (const subject of this.orderedSubjects(grade)) {
         const subjectWidth = Math.min(this.gpaLayout.left.subjectWidth, this.gpaLayout.right.subjectWidth, this.gpaLayout.left.centers[0] - 22, this.gpaLayout.right.centers[0] - 22);
@@ -270,6 +282,18 @@ class TranscriptPdfRenderer {
     const centers = layout.centers.map((offset) => x + offset);
     const title = this.gradeTitle(block.grade) + (block.continued ? ' (continued)' : '');
     this.text(page, title, x, top, size + .3, true, gpaAtBottom ? 250 : layout.centers[0] - 13);
+    if (block.narrativeLines) {
+      block.narrativeLines.forEach((line, index) => {
+        const y = top + 20 + index * (size + 1.7);
+        this.text(page, line, x, y, size);
+        const url = this.record.record?.years.find(year => year.academicYear === block.grade.academicYear)?.sourceTranscriptUrl;
+        if (url && line.startsWith('Original transcript:')) page.node.addAnnot(this.document.context.register(this.document.context.obj({
+          Type: 'Annot', Subtype: 'Link', Rect: [x, page.getHeight() - y - size - 2, x + 250, page.getHeight() - y + 2],
+          Border: [0, 0, 0], A: { Type: 'Action', S: 'URI', URI: PDFString.of(url) },
+        })));
+      });
+      return;
+    }
     if (!gpaAtBottom) {
       const gpa = displayedGpa(block.grade, this.options.semester !== 'semester2');
       this.text(page, gpa.semester1 ? 'GPA (S1)' : 'GPA', centers[0] - 9, top, size + .3, true);
@@ -423,7 +447,8 @@ class TranscriptPdfRenderer {
     for (const row of rows) {
       row.lines.forEach((line, index) => this.text(page, line, x + 3, y + 4 + index * 12.2, 11));
       [this.semesterValue(row.subject, 'semester1'), this.semesterValue(row.subject, 'semester2'), row.subject.yearAverage]
-        .forEach((value, column) => this.text(page, this.score(value, row.subject, true), edges[column + 1] + 3,
+        .forEach((value, column) => this.text(page, ['letter', 'gpa'].includes(row.subject.historicalScale || '')
+          ? [row.subject.historicalSemester1, row.subject.historicalSemester2, row.subject.historicalFullYear][column] || '' : this.score(value, row.subject, true), edges[column + 1] + 3,
           y + 4, 11, false, widths[column + 1] - 6, 'center'));
       y += row.height; this.line(page, x, y, edges[4]);
     }
@@ -486,11 +511,15 @@ class TranscriptPdfRenderer {
     for (let index = 0; index < pages; index++) {
       const page = await this.page(); this.metadata(page);
       this.text(page, 'International Baccalaureate Diploma Programme', 35, 129, 9.2, true);
-      this.text(page, `Enrolled at The Olympia Schools since: ${this.record.record?.enrollmentDate || ''}`, 35, 144, 8.6);
-      this.text(page, `Final official IB grades release date: ${this.record.record?.ibReleaseDate || ''}`, 35, 155, 8.6);
-      this.text(page, `Graduation date: ${this.record.record?.graduationDate || ''}`, 345, 144, 8.6, false, 225);
-      if (this.record.record?.graduationExamDate)
-        this.text(page, `Graduation exam date: ${this.record.record.graduationExamDate}`, 345, 155, 8.6, false, 225);
+      if (this.record.record?.enrollmentSummary) {
+        this.wrap(this.record.record.enrollmentSummary, 535, 8.6).slice(0, 2).forEach((line, index) => this.text(page, line, 35, 144 + index * 11, 8.6));
+      } else {
+        this.text(page, `Enrolled at The Olympia Schools since: ${this.record.record?.enrollmentDate || ''}`, 35, 144, 8.6);
+        this.text(page, `Final official IB grades release date: ${this.record.record?.ibReleaseDate || ''}`, 35, 155, 8.6);
+        this.text(page, `Graduation date: ${this.record.record?.graduationDate || ''}`, 345, 144, 8.6, false, 225);
+        if (this.record.record?.graduationExamDate)
+          this.text(page, `Graduation exam date: ${this.record.record.graduationExamDate}`, 345, 155, 8.6, false, 225);
+      }
       this.paragraph(page, 'The IB grades are assigned by the International Baccalaureate Organisation on a 7-point scale as follows:', 35, 168, 535, 8.6);
       this.text(page, '7 Exceptional    6 Excellent    5 Very Good    4 Good    3 Mediocre    2 Poor    1 Very Poor', 35, 181, 8.6, false, 535, 'center');
       this.paragraph(page, 'Additional points may be awarded for successful completion of the Theory of Knowledge (TOK) and the Extended Essay (EE), with a maximum of 3 points. A total of 24 points is needed to pass the IB Diploma.', 35, 194, 535, 8.6);
@@ -498,7 +527,8 @@ class TranscriptPdfRenderer {
       this.ibAssessment(page, assessments[index]?.grades || [], assessments[index]?.rows || [], index > 0);
       const lower = secondary.slice(index * 2, index * 2 + 2);
       this.text(page, 'Secondary Education Assessment Grades', 35, 431, 9.2, true);
-      this.paragraph(page, 'In Grades 9 and 10, students follow the secondary school curriculum established by the Ministry of Education and Training in Vietnam. Grades are evaluated using an internationally recognised system from A+ to D-, with clear criteria outlining the standards for each grade.', 35, 449, 535, 8.2);
+      this.wrap(this.record.record?.secondarySummary || 'In Grades 9 and 10, students follow the secondary school curriculum established by the Ministry of Education and Training in Vietnam. Grades are evaluated using an internationally recognised system from A+ to D-, with clear criteria outlining the standards for each grade.', 535, 8.2)
+        .slice(0, 2).forEach((line, index) => this.text(page, line, 35, 449 + index * 10.8, 8.2));
       lower.forEach((block, column) => this.drawGpaBlock(page, block,
         column ? this.gpaLayout.right : this.gpaLayout.left, 473, 8.5, true));
       if (lower.length > 1) this.line(page, this.gpaLayout.divider, 473, this.gpaLayout.divider, 662);
@@ -535,9 +565,23 @@ class TranscriptPdfRenderer {
       top += row.height;
     });
     this.text(page, 'Total points', 165, 412, 8.8, true);
-    const total = ibPredictedTotal(this.record, grades.map(grade => grade.academicYear));
+    const total = ibPredictedTotalLabel(this.record, grades.map(grade => grade.academicYear));
     this.text(page, total == null ? '' : String(total), 235, 412, 8.8, true);
     this.text(page, 'Blank cells: official result not recorded.', 298, 414, 7.1, false, 270);
     this.line(page, 290, 257, 290, 429);
+  }
+
+  private async renderStudySummaries(): Promise<void> {
+    for (const [title, value] of [['Enrollment and graduation', this.record.record?.enrollmentSummary], ['Secondary education', this.record.record?.secondarySummary]]) {
+      if (!value) continue;
+      const lines = value.split(/\r?\n/).flatMap(line => this.wrap(line, 527, 8.3));
+      if (this.options.format === 'ib' && lines.length <= 2) continue;
+      for (let offset = 0; offset < lines.length; offset += 45) {
+        const page = await this.page(); this.metadata(page);
+        this.text(page, title || '', 35, 139, 10, true);
+        lines.slice(offset, offset + 45).forEach((line, index) => this.text(page, line, 35, 160 + index * 11.5, 8.3));
+        this.signatures(page);
+      }
+    }
   }
 }

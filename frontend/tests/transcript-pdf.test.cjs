@@ -119,6 +119,45 @@ async function rendered(record, options) {
   finally { PDFPage.prototype.drawText = original; }
 }
 
+test('IB PDF preserves qualified predictions, half-point terms, core results and teacher-provided totals', async () => {
+  const record = fixture(true), year = record.years.at(-1);
+  record.record = { revision: 1, enrollmentSummary: 'Enrolled in August 2026. Expected graduation in June 2027.',
+    secondarySummary: 'Grades 9 and 10 were completed at a previous school.', years: [{ academicYear: year.academicYear, gradeLevel: '12', credits: [],
+      ibCorePoints: 2, ibPredictedTotal: '40-', ibSubjects: [
+        { subjectCode: 'math', subjectName: 'Mathematics', level: 'HL', predictedGrade: '7-', term1: '6.5' },
+        { subjectCode: 'tok', subjectName: 'Theory of Knowledge', level: 'CORE', predictedGrade: 'B' },
+      ] }] };
+  const { bytes, calls } = await rendered(record, { format: 'ib', academicYears: [year.academicYear] });
+  for (const text of ['7-', '6.5', 'CORE', 'B', '40-', record.record.enrollmentSummary, record.record.secondarySummary])
+    assert.ok(calls.some(call => call.text === text), text);
+  savePreview('ib-vpt07-qualified', bytes);
+});
+
+test('IB PDF replaces a narrative year with study notes and a usable original transcript link', async () => {
+  const record = fixture(true), year = record.years[0];
+  record.record = { revision: 1, years: [{ academicYear: year.academicYear, gradeLevel: '9', credits: [], ibSubjects: [],
+    displayMode: 'narrative', schoolName: 'Previous International School', studyNotes: 'Different curriculum. The original grades are retained without conversion.',
+    sourceTranscriptUrl: 'https://school.example.org/transcript.pdf' }] };
+  const { bytes, calls } = await rendered(record, { format: 'ib', academicYears: [year.academicYear] });
+  assert.ok(calls.some(call => call.text === 'Previous International School'));
+  assert.ok(calls.some(call => call.text.includes('Different curriculum.')));
+  assert.equal(calls.some(call => call.text === '3.64'), false, 'a narrative year must not acquire a fabricated GPA');
+  const pdf = await PDFDocument.load(bytes);
+  assert.ok(pdf.getPages().some(page => (page.node.Annots()?.size() || 0) > 0));
+  savePreview('ib-vpt07-narrative', bytes);
+});
+
+test('long study summaries continue on additional pages without dropping their final sentence', async () => {
+  const record = fixture(true), year = record.years.at(-1);
+  record.record = { revision: 1, years: [], enrollmentSummary: `${'Study history and enrollment details. '.repeat(45)}Final enrollment sentence.`,
+    secondarySummary: `${'Previous school curriculum. '.repeat(50)}Final secondary sentence.` };
+  const { bytes, calls } = await rendered(record, { format: 'ib', academicYears: [year.academicYear] });
+  assert.ok(calls.some(call => call.text.includes('Final enrollment sentence.')));
+  assert.ok(calls.some(call => call.text.includes('Final secondary sentence.')));
+  for (const call of calls) assert.ok(call.y >= 0, `Text below page: ${call.text}`);
+  savePreview('ib-vpt07-long-history', bytes);
+});
+
 test('international names, clean subject names and left-aligned semester/year cells reach the PDF', async () => {
   const record = fixture();
   record.studentName = 'Thái Vũ Minh Châu';

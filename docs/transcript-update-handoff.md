@@ -6,6 +6,18 @@ Performance follow-up: see [Transcript performance and workflow](transcript-perf
 
 ## Changes
 
+### VPT-07: previous-school results and IB imports
+
+- The student-specific Excel template has `IB Subjects`, `Previous Results`, `Study History`, and `Instructions` sheets. Existing two-sheet IB templates still work. Users review cell errors and the parsed rows before one revision-checked save. Imports upsert included subjects and preserve omitted subjects/years.
+- Previous-school annual results support grades 5–10, including the requested grades 9–10. Each row declares its original scale: 0–10, percentage, A+–D−, or Olympia GPA grade points. Numeric annual results can use the existing semester weighting. Letter/GPA semester values do not imply an annual result. Original values are retained; Pass/Fail rows are excluded from GPA.
+- A year can show a grade table or a narrative with an HTTPS link to the original transcript. Notes and links appear in the preview and PDF. This is a document link, not storage of uploaded PDF/image attachments. Enrollment/graduation and secondary-study summaries are editable. Long summaries continue on branded PDF pages.
+- IB predictions support `6+`/`7-`; term marks support half points such as `6.5`. CAS/TOK/EE accept `CORE` and letter/Pass/Fail results. Per-year core points and a teacher-provided total such as `40-` are retained. Predictions are never generated from Canvas. Mixed prediction qualifiers display `±` unless a teacher supplies the total.
+- The school's wide paired-row workbook is also supported: provide the grade 11 academic year, then upload it. Matching is limited to the selected student's unique full name; ambiguous/missing matches block import. No other student's rows are submitted. School headers, merged empty cells, numeric strings and the two demonstrated IB years were checked against the supplied reference workbook.
+- Server validation independently checks historical scales, marks, codes, duplicates, credits, URLs and field limits. A separate source check prevents imported subjects from reusing Canvas codes, including when a saved narrative year hides those Canvas results. Records remain in the existing school-authored JSON; no schema migration or change to Canvas score storage is required.
+- Limits: 10 MB XLSX / 50 MB declared expanded ZIP content, 600 rows per template data sheet, 100 historical subjects or 30 IB subjects per year, 20 years, and the existing 256 KB save payload limit. Backend rejection reasons remain visible in the import modal.
+
+### Existing transcript workflow
+
 - Annual results no longer fall back to a single available semester. The existing `(S1F + 2 × S2F) / 3` rule is retained when both semesters exist. An available completed annual result can be used otherwise.
 - Live Canvas course totals are withheld from annual results until the course ends; when course dates are absent, the existing school-calendar June boundary is used. Course aggregates require grade-bearing submission evidence or an explicit source score override. Graded zeros remain valid.
 - Annual GPA requires completed academic subject results and omits pass/fail activities. Academic GPA in student previews and exports uses selected Grade 9–12 years with valid annual GPAs. Subject exclusions remain presentation filters and do not recalculate GPA.
@@ -25,6 +37,8 @@ Performance follow-up: see [Transcript performance and workflow](transcript-perf
 
 ## Verification
 
+- VPT-07: 77 frontend transcript/import/PDF checks and 57 backend transcript checks passed, with no skipped backend cases, using an isolated temporary MySQL instance. Angular template compilation and the production build passed. Both example students in the school's wide reference workbook parsed successfully; the new narrative and qualified-prediction PDFs were rendered and visually inspected.
+- VPT-07 Brave check used a synthetic transfer student and a local API using the real validation/projection services. Downloaded the four-sheet template, rejected an out-of-range historical mark with saving disabled, imported the corrected 12-row workbook, verified the historical GPA/narrative and IB half points/qualified total, then manually edited study notes and confirmed persistence after reload. No real student records were changed.
 - Full backend regression suite: 135 passed, 0 skipped, using an isolated temporary MySQL instance. This included migration application/model consistency, transcript persistence, stale edits, student scope, score evidence, real zero marks and historical grades.
 - Focused transcript backend checks were rerun after final rule/validation cleanup.
 - The final exam-date follow-up passed all 21 focused backend and 23 frontend transcript checks, the production frontend build and the synthetic browser editor/save/IB-preview/PDF-download check. The updated IB PDF was rendered and visually inspected.

@@ -76,6 +76,12 @@ public class SchoolTranscriptGradeDto
 
 public class TranscriptSubjectDto
 {
+    public bool IsHistorical { get; set; }
+    public bool IsPassFail { get; set; }
+    public string? HistoricalScale { get; set; }
+    public string? HistoricalSemester1 { get; set; }
+    public string? HistoricalSemester2 { get; set; }
+    public string? HistoricalFullYear { get; set; }
     public string? EnglishName { get; set; }
     public string? VietnameseName { get; set; }
     public string Subject { get; set; } = default!;
@@ -116,6 +122,8 @@ public class TranscriptRecordDto
     public DateOnly? GraduationExamDate { get; set; }
     public DateOnly? IbReleaseDate { get; set; }
     public string? Notes { get; set; }
+    public string? EnrollmentSummary { get; set; }
+    public string? SecondarySummary { get; set; }
     public int? IbCorePoints { get; set; }
     public List<TranscriptYearRecordDto> Years { get; set; } = [];
 }
@@ -128,6 +136,24 @@ public class TranscriptYearRecordDto
     public TranscriptBilingualRecordDto? Bilingual { get; set; }
     public List<TranscriptCreditDto> Credits { get; set; } = [];
     public List<TranscriptIbSubjectDto> IbSubjects { get; set; } = [];
+    public List<TranscriptHistoricalSubjectDto> HistoricalSubjects { get; set; } = [];
+    public string? SchoolName { get; set; }
+    public string? StudyNotes { get; set; }
+    public string? SourceTranscriptUrl { get; set; }
+    public string? DisplayMode { get; set; }
+    public int? IbCorePoints { get; set; }
+    public string? IbPredictedTotal { get; set; }
+}
+
+public class TranscriptHistoricalSubjectDto
+{
+    public string SubjectCode { get; set; } = "";
+    public string SubjectName { get; set; } = "";
+    public string Scale { get; set; } = "ten-point";
+    public string? Semester1 { get; set; }
+    public string? Semester2 { get; set; }
+    public string? FullYear { get; set; }
+    public double Credit { get; set; } = 1;
 }
 
 public class TranscriptBilingualRecordDto

@@ -1,6 +1,7 @@
 import type { CanDeactivateFn } from '@angular/router';
 import { ibSubjects, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
 import type { SchoolTranscript, TranscriptBilingualRecord, TranscriptRecord } from './transcripts.service';
+import { historicalYearError } from './transcript-historical';
 
 function hasBilingualResults(bilingual?: TranscriptBilingualRecord | null): boolean {
   return !!bilingual && Object.values(bilingual).some(row => TRANSCRIPT_PERIODS.some(period => !!row[period]?.trim()));
@@ -9,9 +10,10 @@ function hasBilingualResults(bilingual?: TranscriptBilingualRecord | null): bool
 export function hasTranscriptCustomizations(record?: TranscriptRecord): boolean {
   if (!record) return false;
   return [record.transcriptName, record.enrollmentDate, record.graduationDate,
-    record.graduationExamDate, record.ibReleaseDate, record.notes].some(value => !!value?.trim()) ||
+    record.graduationExamDate, record.ibReleaseDate, record.notes, record.enrollmentSummary, record.secondarySummary].some(value => !!value?.trim()) ||
     record.ibCorePoints != null || record.years.some(year => !!year.gradeLevel || year.showAverage != null ||
-      hasBilingualResults(year.bilingual) || year.ibSubjects.length > 0 || year.credits.some(row => row.credit !== 1 ||
+      hasBilingualResults(year.bilingual) || year.ibSubjects.length > 0 || !!year.historicalSubjects?.length || !!year.schoolName || !!year.studyNotes ||
+      !!year.sourceTranscriptUrl || year.displayMode === 'narrative' || year.ibCorePoints != null || !!year.ibPredictedTotal || year.credits.some(row => row.credit !== 1 ||
         !!row.englishName?.trim() || !!row.vietnameseName?.trim()));
 }
 
@@ -66,14 +68,18 @@ export function prepareTranscriptRecord(draft: TranscriptRecord, source: SchoolT
 }
 
 export function transcriptRecordError(record: TranscriptRecord): string | null {
+  const historicalError = record.years.map(historicalYearError).find(error => error);
+  if (historicalError) return historicalError;
+  if ((record.enrollmentSummary?.length || 0) > 2000 || (record.secondarySummary?.length || 0) > 2000) return 'transcript.editor.error';
   if (record.years.some(year => year.ibSubjects.length && !['11', '12'].includes(year.gradeLevel || '')))
     return 'transcript.editor.gradeRequired';
   if (record.enrollmentDate && record.graduationDate && record.enrollmentDate > record.graduationDate ||
       record.ibCorePoints != null && (!Number.isInteger(record.ibCorePoints) || record.ibCorePoints < 0 || record.ibCorePoints > 3) ||
       record.years.some(year => year.credits.some(row => typeof row.credit !== 'number' || !Number.isFinite(row.credit) || row.credit < 0 || row.credit > 2) ||
         year.ibSubjects.some(row => !row.subjectName.trim() ||
-          [row.predictedGrade, row.term1, row.term2, row.term3, row.term4]
-            .some(mark => !!mark?.trim() && !/^(?:[1-7]|[A-E]|Pass|Fail)$/.test(mark)))))
+          !!row.predictedGrade && !/^(?:[1-7][+-]?|[A-E]|Pass|Fail)$/.test(row.predictedGrade) ||
+          [row.term1, row.term2, row.term3, row.term4]
+            .some(mark => !!mark?.trim() && !/^(?:[1-6](?:\.5)?|7|[A-E]|Pass|Fail)$/.test(mark)))))
     return 'transcript.editor.error';
   return null;
 }

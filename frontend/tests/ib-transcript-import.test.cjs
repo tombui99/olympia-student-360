@@ -79,7 +79,7 @@ test('imports update matching subjects, add another year and preserve omitted su
 test('one bad row blocks the entire import with exact cell errors', () => {
   const workbook = dataWorkbook(source(), [
     ['2026-2027', 12, 'math', 'Mathematics', 'HL', 6],
-    ['2025-2027', 10, 'bad code', '', 'XX', 8, 'A+', 2.5, 'NaN', 'PASS'],
+    ['2025-2027', 10, 'bad code', '', 'XX', 8, 'A+', 2.25, 'NaN', 'PASS'],
   ]);
   const preview = validateIbWorkbook(workbook, source());
   assert.equal(preview.record, null);
@@ -176,10 +176,10 @@ test('a student with no saved IB record can import a new senior year without cop
 
 test('archive bounds reject garbage, truncated files, oversized files and excessive uncompressed content before parsing', async () => {
   assert.equal(isBoundedXlsx(new ArrayBuffer(0)), false);
-  assert.equal(isBoundedXlsx(new ArrayBuffer(2 * 1024 * 1024 + 1)), false);
+  assert.equal(isBoundedXlsx(new ArrayBuffer(10 * 1024 * 1024 + 1)), false);
   const buffer = await bufferOf(dataWorkbook()), view = new DataView(buffer);
   const end = buffer.byteLength - 22, offset = view.getUint32(end + 16, true);
-  view.setUint32(offset + 24, 21 * 1024 * 1024, true);
+  view.setUint32(offset + 24, 51 * 1024 * 1024, true);
   assert.equal(isBoundedXlsx(buffer), false);
   await assert.rejects(() => readIbExcel(buffer, source()));
 });

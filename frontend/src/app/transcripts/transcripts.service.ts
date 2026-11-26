@@ -26,6 +26,12 @@ export interface TranscriptStudentsPage {
 }
 
 export interface TranscriptSubject {
+  isHistorical?: boolean;
+  isPassFail?: boolean;
+  historicalScale?: string | null;
+  historicalSemester1?: string | null;
+  historicalSemester2?: string | null;
+  historicalFullYear?: string | null;
   englishName?: string | null;
   vietnameseName?: string | null;
   subject: string;
@@ -104,6 +110,8 @@ export interface TranscriptRecord {
   graduationExamDate?: string | null;
   ibReleaseDate?: string | null;
   notes?: string | null;
+  enrollmentSummary?: string | null;
+  secondarySummary?: string | null;
   ibCorePoints?: number | null;
   years: TranscriptYearRecord[];
 }
@@ -115,6 +123,23 @@ export interface TranscriptYearRecord {
   bilingual?: TranscriptBilingualRecord | null;
   credits: { subjectCode: string; credit: number; englishName?: string | null; vietnameseName?: string | null }[];
   ibSubjects: TranscriptIbSubject[];
+  historicalSubjects?: TranscriptHistoricalSubject[];
+  schoolName?: string | null;
+  studyNotes?: string | null;
+  sourceTranscriptUrl?: string | null;
+  displayMode?: 'grades' | 'narrative' | null;
+  ibCorePoints?: number | null;
+  ibPredictedTotal?: string | null;
+}
+
+export interface TranscriptHistoricalSubject {
+  subjectCode: string;
+  subjectName: string;
+  scale: 'ten-point' | 'percentage' | 'letter' | 'gpa';
+  semester1?: string | null;
+  semester2?: string | null;
+  fullYear?: string | null;
+  credit: number;
 }
 
 export type TranscriptPeriod = 'semester1' | 'semester2' | 'fullYear';

@@ -36,6 +36,12 @@ public class TranscriptsController(
         if (!await VisibleStudents().AnyAsync(student => student.Id == studentId)) return NotFound();
         var validation = TranscriptRules.Validate(model);
         if (validation != null) return BadRequest(new { Message = validation });
+        if (model.Years.Any(year => year.HistoricalSubjects.Count > 0))
+        {
+            var source = await BuildOverallTranscript(studentId, null, null, HttpContext.RequestAborted, includeHistorical: false);
+            var conflict = source == null ? "Student was not found." : TranscriptHistoricalResults.SourceConflict(model, source);
+            if (conflict != null) return BadRequest(new { Message = conflict });
+        }
         var saved = await context.StudentTranscriptRecords.FirstOrDefaultAsync(row => row.StudentProfileId == studentId);
         if ((saved?.Revision ?? 0) != model.Revision)
             return Conflict(new { Message = "This transcript was updated by another user. Reload before saving." });
@@ -341,7 +347,7 @@ public class TranscriptsController(
         };
     }
 
-    private async Task<SchoolTranscriptDto?> BuildOverallTranscript(int? studentId, string? academicYear, string? gradeLevel, CancellationToken cancellationToken)
+    private async Task<SchoolTranscriptDto?> BuildOverallTranscript(int? studentId, string? academicYear, string? gradeLevel, CancellationToken cancellationToken, bool includeHistorical = true)
     {
         StudentProfile? selectedStudent = null;
         if (studentId != null)
@@ -613,18 +619,7 @@ public class TranscriptsController(
             year.AverageScore = year.Grades.Any(grade => grade.AverageScore == null) ? null
                 : WeightedAverage(year.Grades.Select(grade => (grade.AverageScore, 1)));
 
-        foreach (var authoredYear in selectedRecord.Years.Where(year => !string.IsNullOrWhiteSpace(year.GradeLevel) && year.IbSubjects.Count > 0 && (academicYear == null || year.AcademicYear == academicYear) && (gradeLevel == null || year.GradeLevel == gradeLevel)))
-        {
-            var year = years.FirstOrDefault(year => year.AcademicYear == authoredYear.AcademicYear);
-            if (year == null)
-            {
-                year = new SchoolTranscriptYearDto { AcademicYear = authoredYear.AcademicYear,
-                    ShowAverage = authoredYear.ShowAverage ?? StartYear(authoredYear.AcademicYear) < 2024 };
-                years.Add(year);
-            }
-            if (year.Grades.All(grade => grade.GradeLevel != authoredYear.GradeLevel))
-                year.Grades.Add(new SchoolTranscriptGradeDto { GradeLevel = authoredYear.GradeLevel! });
-        }
+        if (includeHistorical) TranscriptHistoricalResults.Apply(years, selectedRecord, academicYear, gradeLevel);
         years = years.OrderBy(year => StartYear(year.AcademicYear)).ToList();
 
         var usableScores = scores.Where(HasUsableTranscriptScore);
@@ -658,10 +653,11 @@ public class TranscriptsController(
             OverallGpa = AcademicGpa(years),
             TotalAcademicYears = years.Count,
             TotalStudents = totalStudents,
-            TotalSubjects = derivedRows
-                .Select(row => row.SubjectCode)
+            TotalSubjects = years.SelectMany(year => year.Grades).SelectMany(grade => grade.Subjects)
+                .Select(subject => subject.SubjectCode)
                 .Distinct(StringComparer.OrdinalIgnoreCase).Count(),
-            SubjectOptions = derivedRows.GroupBy(row => row.SubjectCode, StringComparer.OrdinalIgnoreCase)
+            SubjectOptions = years.SelectMany(year => year.Grades).SelectMany(grade => grade.Subjects.Select(subject => new { grade.GradeLevel, subject.SubjectCode, subject.Subject }))
+                .GroupBy(row => row.SubjectCode, StringComparer.OrdinalIgnoreCase)
                 .OrderBy(group => subjectResolver.SortOrder(group.Key))
                 .ThenBy(group => group.First().Subject, StringComparer.OrdinalIgnoreCase)
                 .Select(group => new TranscriptSubjectOptionDto

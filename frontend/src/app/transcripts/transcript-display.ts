@@ -133,7 +133,20 @@ export function ibPredictionYear(record: SchoolTranscript, academicYears: readon
 export function ibPredictedTotal(record: SchoolTranscript, academicYears: readonly string[]): number | null {
   const year = ibPredictionYear(record, academicYears);
   if (!year) return null;
-  const rows = ibSubjects(record, year).filter(row => /^[1-7]$/.test(row.predictedGrade || '') && row.level);
-  return rows.length === 6 && record.record?.ibCorePoints != null
-    ? rows.reduce((sum, row) => sum + Number(row.predictedGrade), record.record.ibCorePoints) : null;
+  const rows = ibSubjects(record, year).filter(row => /^[1-7][+-]?$/.test(row.predictedGrade || '') && ['HL', 'SL'].includes(row.level || ''));
+  const core = record.record?.years.find(row => row.academicYear === year)?.ibCorePoints ?? record.record?.ibCorePoints;
+  return rows.length === 6 && core != null
+    ? rows.reduce((sum, row) => sum + Number(row.predictedGrade![0]), core) : null;
+}
+
+export function ibPredictedTotalLabel(record: SchoolTranscript, academicYears: readonly string[]): string | null {
+  const year = ibPredictionYear(record, academicYears);
+  const explicit = record.record?.years.find(row => row.academicYear === year)?.ibPredictedTotal;
+  if (explicit) return explicit;
+  const total = ibPredictedTotal(record, academicYears);
+  if (total == null || !year) return null;
+  const signs = new Set(ibSubjects(record, year).filter(row => ['HL', 'SL'].includes(row.level || '') && /^[1-7][+-]?$/.test(row.predictedGrade || ''))
+    .map(row => row.predictedGrade!.slice(1)).filter(Boolean));
+  // Keep mixed teacher qualifications visible rather than choosing a direction for them.
+  return String(total) + (signs.size > 1 ? '±' : [...signs][0] || '');
 }

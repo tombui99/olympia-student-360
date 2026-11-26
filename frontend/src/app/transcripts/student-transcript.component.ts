@@ -12,9 +12,11 @@ import { TranscriptPreferencesService } from './transcript-preferences.service';
 import { StudentTranscriptPdfService } from './student-transcript-pdf.service';
 import { ToastService } from '../core/toast/toast.service';
 import { createTranscriptDraft, hasTranscriptCustomizations, prepareTranscriptRecord, transcriptRecordError } from './transcript-edit';
-import { academicGpa, BILINGUAL_EVALUATIONS, BILINGUAL_SUBJECTS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotal, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
+import { academicGpa, BILINGUAL_EVALUATIONS, BILINGUAL_SUBJECTS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
 import type { TranscriptPdfFormat } from './transcript-pdf';
 import { IbTranscriptImportComponent } from './ib-transcript-import.component';
+import { TranscriptHistoryEditorComponent } from './transcript-history-editor.component';
+import { withHistoricalResults } from './transcript-historical';
 
 type TranscriptType = 'bilingual' | 'bilingual-gpa' | 'international' | 'ib';
 type TranscriptSemester = 'semester1' | 'semester2';
@@ -22,7 +24,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
 
 @Component({
   selector: 'app-student-transcript',
-  imports: [RouterLink, FormsModule, FontAwesomeModule, IbTranscriptImportComponent],
+  imports: [RouterLink, FormsModule, FontAwesomeModule, IbTranscriptImportComponent, TranscriptHistoryEditorComponent],
   template: `
     <section class="mx-auto max-w-[1500px]">
       <div class="no-print flex flex-col gap-5 xl:flex-row xl:items-end xl:justify-between">
@@ -203,13 +205,11 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                     <button type="button" class="rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="savingRecord()" (click)="cancelEditing()">{{ t('workspace.cancel') }}</button>
                     <button type="button" class="rounded-lg bg-[#32124f] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="savingRecord()" (click)="saveEditing()">{{ t(savingRecord() ? 'transcript.editor.saving' : 'transcript.editor.save') }}</button>
                   } @else {
-                    @if (activeTranscriptType() === 'ib') {
                       <button type="button" class="inline-flex items-center gap-2 rounded-lg border border-[#6d3a91] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50"
                         [disabled]="resetSaving() || exporting()" (click)="openIbImport(record)">
                         <fa-icon [icon]="importIcon" aria-hidden="true" />
                         <span>{{ t('transcript.import.button') }}</span>
                       </button>
-                    }
                     <button type="button" class="inline-flex items-center gap-2 rounded-lg px-4 py-2.5 text-sm font-semibold text-[#8b2727] hover:bg-red-50 disabled:opacity-40"
                       [disabled]="resetSaving() || exporting() || !hasSavedChanges(record.record)" [attr.title]="hasSavedChanges(record.record) ? null : t('transcript.reset.alreadyDefault')"
                       (click)="openReset(record)">
@@ -260,13 +260,6 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
               <p class="mt-1">{{ t('transcript.ibProgrammeNote') }}</p>
               <p class="mt-2 font-semibold">{{ t('transcript.ibScaleNote') }}</p>
             </section>
-            @if (editDraft()) {
-              <div class="no-print mx-6 mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-[#ded6e3] bg-[#faf8fb] p-4 lg:mx-9">
-                <label class="edit-label">{{ t('transcript.schoolYear') }}<input class="transcript-input" placeholder="2026-2027" maxlength="9" [(ngModel)]="newEditYear" [disabled]="savingRecord()" /></label>
-                <label class="edit-label">{{ t('transcript.editor.ibGrade') }}<select class="transcript-input" [attr.aria-label]="t('transcript.editor.ibGrade')" [(ngModel)]="newEditGrade" [disabled]="savingRecord()"><option value="11">{{ gradeLabel('11') }}</option><option value="12">{{ gradeLabel('12') }}</option></select></label>
-                <button type="button" class="rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f]" [disabled]="savingRecord()" (click)="addEditYear()">{{ t('transcript.editor.addYear') }}</button>
-              </div>
-            }
           } @else if (activeTranscriptType() === 'bilingual') {
             <section class="transcript-note mx-6 mt-5 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#32124f] pb-3 text-sm lg:mx-9">
               <strong>{{ t('transcript.bilingualAuthority') }}</strong>
@@ -274,6 +267,15 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
             </section>
           }
 
+          @if (editDraft()) {
+            <div class="no-print mx-6 mt-5 flex flex-wrap items-end gap-3 rounded-lg border border-[#ded6e3] bg-[#faf8fb] p-4 lg:mx-9">
+              <label class="edit-label">{{ t('transcript.schoolYear') }}<input class="transcript-input" placeholder="2026-2027" maxlength="9" [(ngModel)]="newEditYear" [disabled]="savingRecord()" /></label>
+              <label class="edit-label">{{ t('transcript.editor.historicalGrade') }}<select class="transcript-input" [attr.aria-label]="t('transcript.editor.historicalGrade')" [(ngModel)]="newEditGrade" [disabled]="savingRecord()">@for (grade of editableGrades; track grade) { <option [value]="grade">{{ gradeLabel(grade) }}</option> }</select></label>
+              <button type="button" class="rounded-lg border border-[#d8cede] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f]" [disabled]="savingRecord()" (click)="addEditYear()">{{ t('transcript.editor.addYear') }}</button>
+            </div>
+          }
+          @if ((editDraft() || record.record)?.enrollmentSummary; as summary) { <p class="mx-6 mt-5 whitespace-pre-line text-sm leading-6 lg:mx-9">{{ summary }}</p> }
+          @if ((editDraft() || record.record)?.secondarySummary; as summary) { <p class="mx-6 mt-5 whitespace-pre-line text-sm leading-6 lg:mx-9">{{ summary }}</p> }
           @if (record.years.length || editDraft()) {
             <div class="transcript-years space-y-7 p-6 lg:p-9">
               @for (year of displayedYears(record); track year.academicYear) {
@@ -334,6 +336,19 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                       </div>
                     }
                   }
+                  @if (editDraft() && secondaryGrade(year)) {
+                    <app-transcript-history-editor [year]="editYear(year.academicYear)" [gradeLevel]="secondaryGrade(year)" [disabled]="savingRecord()" />
+                  }
+                  @if (yearDetails(record, year.academicYear); as details) {
+                    @if (!editDraft() && (details.schoolName || details.studyNotes || details.sourceTranscriptUrl)) {
+                      <div class="space-y-2 border-t border-[#ded6e3] px-4 py-3 text-sm">
+                        @if (details.schoolName) { <p class="font-semibold">{{ details.schoolName }}</p> }
+                        @if (details.studyNotes) { <p class="whitespace-pre-line">{{ details.studyNotes }}</p> }
+                        @if (details.sourceTranscriptUrl) { <a class="font-semibold text-[#6d3a91] underline" [href]="details.sourceTranscriptUrl" target="_blank" rel="noopener noreferrer">{{ t('transcript.history.viewSource') }}</a> }
+                      </div>
+                    }
+                  }
+                  @if (yearDetails(record, year.academicYear)?.displayMode !== 'narrative') {
                   @for (grade of year.grades; track grade.gradeLevel) {
                     <div class="flex items-center justify-between gap-3 border-t border-[#d8c4bd] bg-[#f6eef8] px-4 py-2.5">
                       <div class="flex flex-wrap items-center gap-3">
@@ -345,7 +360,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                             (click)="gradeCorrectionYear.set(gradeCorrectionYear() === year.academicYear ? '' : year.academicYear)">{{ t(gradeCorrectionYear() === year.academicYear ? 'transcript.editor.hideGradeCorrection' : 'transcript.editor.correctGrade') }}</button>
                         }
                       </div>
-                      @if (isGpa()) {
+                      @if (isGpa() || (activeTranscriptType() === 'ib' && !isIbGrade(grade.gradeLevel))) {
                         @let gpa = displayedGpa(grade, selectedSemester() !== 'semester2');
                         <p class="text-sm font-bold text-[#32124f]">{{ gpa.semester1 ? t('transcript.semester1Gpa') : 'GPA' }} <span class="ml-2">{{ formatGpa(gpa.value) }}</span></p>
                       } @else if (activeTranscriptType() === 'ib') {
@@ -355,6 +370,12 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                       }
                     </div>
                     @if (activeTranscriptType() === 'ib' && isIbGrade(grade.gradeLevel)) {
+                      @if (editDraft()) {
+                        <div class="no-print grid gap-3 bg-[#faf8fb] p-4 md:grid-cols-2">
+                          <label class="edit-label">{{ t('transcript.editor.corePoints') }}<input class="transcript-input" type="number" min="0" max="3" step="1" [(ngModel)]="editYear(year.academicYear).ibCorePoints" [disabled]="savingRecord()" /></label>
+                          <label class="edit-label">{{ t('transcript.history.predictedTotal') }}<input class="transcript-input" maxlength="3" placeholder="40-" [(ngModel)]="editYear(year.academicYear).ibPredictedTotal" [disabled]="savingRecord()" /></label>
+                        </div>
+                      }
                       <div class="overflow-x-auto p-4">
                         <table class="w-full min-w-[860px] text-left text-sm" data-ib-table>
                           <thead class="bg-[#f1eaf4]"><tr><th class="w-64 p-2">{{ t('transcript.subject') }}</th><th class="p-2">HL/SL</th><th class="p-2">{{ t('transcript.editor.predicted') }}</th><th class="p-2">Term 1</th><th class="p-2">Term 2</th><th class="p-2">Term 3</th><th class="p-2">Term 4</th>@if (editDraft()) { <th class="no-print p-2"><span class="sr-only">{{ t('transcript.editor.remove') }}</span></th> }</tr></thead>
@@ -363,7 +384,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                               <tr class="border-t border-[#e7e0ea]">
                                 @if (editDraft()) {
                                   <td class="p-2"><input class="transcript-input" [attr.aria-label]="t('transcript.subject')" maxlength="255" [(ngModel)]="row.subjectName" [disabled]="savingRecord()" /></td>
-                                  <td class="p-2"><select class="transcript-input min-w-20" aria-label="HL/SL" [(ngModel)]="row.level" [disabled]="savingRecord()"><option [ngValue]="null">—</option><option>HL</option><option>SL</option></select></td>
+                                  <td class="p-2"><select class="transcript-input min-w-20" aria-label="HL/SL" [(ngModel)]="row.level" [disabled]="savingRecord()"><option [ngValue]="null">—</option><option>HL</option><option>SL</option><option>CORE</option></select></td>
                                   <td class="p-2"><input class="transcript-input min-w-20" [attr.aria-label]="t('transcript.editor.predicted')" maxlength="4" [(ngModel)]="row.predictedGrade" [disabled]="savingRecord()" /></td>
                                   <td class="p-2"><input class="transcript-input min-w-20" aria-label="Term 1" maxlength="4" [(ngModel)]="row.term1" [disabled]="savingRecord()" /></td>
                                   <td class="p-2"><input class="transcript-input min-w-20" aria-label="Term 2" maxlength="4" [(ngModel)]="row.term2" [disabled]="savingRecord()" /></td>
@@ -400,18 +421,19 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                                 <tr class="border-t border-[#e7e0ea] even:bg-[#fbfafc]">
                                   <td class="px-2 py-2 text-center">{{ index + 1 }}</td>
                                   <td class="px-3 py-2 text-[#35293b]">
-                                    @if (editDraft() && !(activeTranscriptType() === 'bilingual' && isActivity(subject.subjectCode))) {
+                                    @if (editDraft() && !subject.isHistorical && !(activeTranscriptType() === 'bilingual' && isActivity(subject.subjectCode))) {
                                       <div class="no-print space-y-2">
                                         <label class="edit-label">{{ t('transcript.editor.englishSubject') }}<input class="transcript-input" maxlength="255" [placeholder]="subject.englishName || englishSubject(subject)" [(ngModel)]="editCredit(year.academicYear, subject).englishName" [disabled]="savingRecord()" /></label>
                                         <label class="edit-label">{{ t('transcript.editor.vietnameseSubject') }}<input class="transcript-input" maxlength="255" [placeholder]="subject.vietnameseName || ''" [(ngModel)]="editCredit(year.academicYear, subject).vietnameseName" [disabled]="savingRecord()" /></label>
                                       </div>
                                       <span class="hidden print:block">{{ displaySubject(subject) }}</span>
                                     } @else { <span class="block font-medium">{{ displaySubject(subject) }}</span> }
+                                    @if (subject.isHistorical) { <span class="mt-1 block text-xs text-[#706477]">{{ t('transcript.history.scales.' + subject.historicalScale) }}</span> }
                                   </td>
-                                  <td class="px-2 py-2 text-left">{{ typeScore(semesterScore(subject, semester), subject.subjectCode, grade.gradeLevel) }}</td>
-                                  <td class="bg-[#fbf8fc] px-2 py-2 text-left font-semibold">{{ typeScore(subject.yearAverage, subject.subjectCode, grade.gradeLevel) }}</td>
+                                  <td class="px-2 py-2 text-left">{{ subjectScore(subject, semester, grade.gradeLevel) }}</td>
+                                  <td class="bg-[#fbf8fc] px-2 py-2 text-left font-semibold">{{ subjectScore(subject, 'fullYear', grade.gradeLevel) }}</td>
                                   <td class="px-2 py-2 text-center">
-                                    @if (editDraft() && (isGpa() || activeTranscriptType() === 'ib')) {
+                                    @if (editDraft() && !subject.isHistorical && (isGpa() || activeTranscriptType() === 'ib')) {
                                       <input class="transcript-input no-print" type="number" min="0" max="2" step="0.5" [attr.aria-label]="t('transcript.credit')" [(ngModel)]="editCredit(year.academicYear, subject).credit" [disabled]="savingRecord()" />
                                       <span class="hidden print:block">{{ formatCredit(subject.credit) }}</span>
                                     } @else { {{ trailingValue(subject.credit, subject.yearAverage, subject.subjectCode, grade.gradeLevel) }} }
@@ -426,6 +448,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                       </section>
                     }
                     }
+                  }
                   }
                   @if (activeTranscriptType() === 'bilingual' && !editDraft()) {
                     @if (recordBilingual(record, year.academicYear); as bilingual) {
@@ -476,6 +499,8 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
                       <label class="edit-label">{{ t('transcript.editor.corePoints') }}<input class="transcript-input" type="number" min="0" max="3" step="1" [(ngModel)]="draft.ibCorePoints" [disabled]="savingRecord()" /></label>
                     }
                   </div>
+                  <label class="edit-label block">{{ t('transcript.history.enrollmentSummary') }}<textarea class="transcript-input" rows="3" maxlength="2000" [(ngModel)]="draft.enrollmentSummary" [disabled]="savingRecord()"></textarea></label>
+                  <label class="edit-label block">{{ t('transcript.history.secondarySummary') }}<textarea class="transcript-input" rows="3" maxlength="2000" [(ngModel)]="draft.secondarySummary" [disabled]="savingRecord()"></textarea></label>
                   <label class="edit-label block">{{ t('transcript.editor.notes') }}<textarea class="transcript-input" rows="3" maxlength="2000" [(ngModel)]="draft.notes" [disabled]="savingRecord()"></textarea></label>
                   @if (editError()) { <p class="rounded-lg bg-red-50 p-3 text-sm text-[#8b2727]">{{ editError() }}</p> }
                   <div class="flex flex-wrap justify-end gap-2">
@@ -623,7 +648,7 @@ type TranscriptSemesterFilter = 'all' | TranscriptSemester;
         </section>
       }
       @if (ibImportSource(); as source) {
-        <app-ib-transcript-import [source]="source" (closed)="closeIbImport($event)" (imported)="ibImported()" />
+        <app-ib-transcript-import [source]="source" (closed)="closeIbImport($event)" (imported)="ibImported($event)" />
       }
       <dialog #resetDialog class="no-print m-auto max-h-[90vh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto rounded-xl border-0 bg-white p-0 text-[#35293b] shadow-[0_28px_90px_rgba(36,24,47,0.3)]"
         aria-labelledby="transcript-reset-title" aria-describedby="transcript-reset-description" (cancel)="cancelReset($event)">
@@ -927,7 +952,7 @@ export class StudentTranscriptComponent {
   subjectsForSemester(grade: SchoolTranscriptGrade, semester: TranscriptSemester, academicYear: string, record: SchoolTranscript): TranscriptSubject[] {
     const excluded = this.preferences.excludedSubjectCodes();
     if (this.activeTranscriptType() !== 'bilingual')
-      return grade.subjects.filter(subject => !excluded.includes(subject.subjectCode) && this.semesterScore(subject, semester) != null);
+      return grade.subjects.filter(subject => !excluded.includes(subject.subjectCode) && (this.semesterScore(subject, semester) != null || subject.isHistorical && subject.yearAverage != null));
     const authored = this.editDraft() ? this.editYear(academicYear).bilingual : this.recordBilingual(record, academicYear);
     return bilingualSubjects(grade.subjects, authored, excluded).filter(subject => this.semesterScore(subject, semester) != null ||
       (subject.yearAverage != null && BILINGUAL_SUBJECTS.some(entry => entry.code === subject.subjectCode)));
@@ -946,7 +971,10 @@ export class StudentTranscriptComponent {
           averageScore: null, grades: [{ gradeLevel: entry.gradeLevel, averageScore: null, gpa: null,
             subjects: [], classOptions: [], subjectPage: 1, subjectPageSize: 0, totalSubjects: 0, totalSubjectPages: 0 }] });
     }
-    return years.sort((a, b) => a.academicYear.localeCompare(b.academicYear));
+    return years.map(year => {
+      const entry = draft.years.find(row => row.academicYear === year.academicYear);
+      return entry ? { ...year, grades: year.grades.map(grade => withHistoricalResults(grade, entry)) } : year;
+    }).sort((a, b) => a.academicYear.localeCompare(b.academicYear));
   }
 
   displayedYears(record: SchoolTranscript) {
@@ -1098,7 +1126,7 @@ export class StudentTranscriptComponent {
   }
 
   openIbImport(record: SchoolTranscript): void {
-    if (!record.canEditRecord || !record.studentProfileId || this.activeTranscriptType() !== 'ib' || this.loading() ||
+    if (!record.canEditRecord || !record.studentProfileId || this.loading() ||
         this.editDraft() || this.savingRecord() || this.resetSaving() || this.exporting() || this.ibImportSource()) return;
     this.ibImportSource.set(structuredClone(record));
   }
@@ -1108,7 +1136,8 @@ export class StudentTranscriptComponent {
     if (refresh || this.pendingTranscriptReload) { this.pendingTranscriptReload = false; this.reload(); }
   }
 
-  ibImported(): void {
+  ibImported(academicYears?: string[]): void {
+    if (academicYears?.length) this.selectedYears.set(academicYears);
     this.closeIbImport(true);
     this.toast.success(this.t('transcript.import.saved'));
   }
@@ -1194,7 +1223,21 @@ export class StudentTranscriptComponent {
     return years.length && years.every(year => year.averageScore != null)
       ? years.reduce((sum, year) => sum + year.averageScore!, 0) / years.length : null;
   }
-  predictedTotal(record: SchoolTranscript): number | null { return ibPredictedTotal(this.editDraft() ? { ...record, record: this.editDraft()! } : record, this.selectedYears()); }
+  predictedTotal(record: SchoolTranscript): string | null { return ibPredictedTotalLabel(this.editDraft() ? { ...record, record: this.editDraft()! } : record, this.selectedYears()); }
+  yearDetails(record: SchoolTranscript, academicYear: string) { return (this.editDraft() || record.record)?.years.find(year => year.academicYear === academicYear); }
+  secondaryGrade(year: SchoolTranscriptYear): string {
+    const grade = this.editDraft()?.years.find(row => row.academicYear === year.academicYear)?.gradeLevel || year.grades[0]?.gradeLevel || '';
+    return Number(grade) >= 5 && Number(grade) <= 10 ? grade : '';
+  }
+  subjectScore(subject: TranscriptSubject, period: TranscriptSemester | 'fullYear', grade: string): string {
+    if (['letter', 'gpa'].includes(subject.historicalScale || '') &&
+        (this.activeTranscriptType() === 'bilingual' || this.isGpa() && this.scoreScale() === 'percentage'))
+      return (period === 'fullYear' ? subject.historicalFullYear : period === 'semester1' ? subject.historicalSemester1 : subject.historicalSemester2) || '—';
+    const value = period === 'fullYear' ? subject.yearAverage : this.semesterScore(subject, period);
+    if (subject.isPassFail) return value == null ? '—' : value >= 50 ? this.activeTranscriptType() === 'bilingual' ? this.t('transcript.passed') : 'Pass'
+      : this.activeTranscriptType() === 'bilingual' ? this.t('transcript.notPassed') : 'Fail';
+    return this.typeScore(value, subject.subjectCode, grade);
+  }
   showOverallAverage(record: SchoolTranscript): boolean { return this.displayedYears(record).every(year => showAverage(year, record)); }
   academicGpaBreakdown(record: SchoolTranscript): string {
     const annualGpas = this.displayedYears(record).flatMap(year => year.grades)

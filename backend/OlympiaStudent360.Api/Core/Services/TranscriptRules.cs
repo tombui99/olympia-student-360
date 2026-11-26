@@ -35,7 +35,7 @@ public static partial class TranscriptRules
             .Select(subject => (subject.Semester1Final!.Value, subject.Credit)));
 
     private static IEnumerable<TranscriptSubjectDto> GpaSubjects(IEnumerable<TranscriptSubjectDto> subjects) =>
-        subjects.Where(subject => subject.Credit > 0 && !IsPassFail(subject.SubjectCode));
+        subjects.Where(subject => subject.Credit > 0 && !subject.IsPassFail && !IsPassFail(subject.SubjectCode));
 
     private static double? WeightedGpa(IEnumerable<(double Score, double Credit)> scores)
     {
@@ -82,7 +82,7 @@ public static partial class TranscriptRules
 
     public static string? Validate(TranscriptRecordDto record)
     {
-        if (record.Revision < 0 || record.TranscriptName?.Length > 255 || record.Notes?.Length > 2000 ||
+        if (record.Revision < 0 || record.TranscriptName?.Length > 255 || record.Notes?.Length > 2000 || record.EnrollmentSummary?.Length > 2000 || record.SecondarySummary?.Length > 2000 ||
             record.IbCorePoints is < 0 or > 3 || record.Years == null || record.Years.Count > 20)
             return "Invalid transcript information or field length.";
         if (new[] { record.EnrollmentDate, record.GraduationDate, record.GraduationExamDate, record.IbReleaseDate }
@@ -95,6 +95,8 @@ public static partial class TranscriptRules
         foreach (var year in record.Years)
         {
             if (year == null) return "Invalid academic year entry.";
+            var historicalError = TranscriptHistoricalResults.Validate(year);
+            if (historicalError != null) return historicalError;
             if (!DashboardPeriodNormalizer.IsAcademicYear(year.AcademicYear) ||
                 DashboardPeriodNormalizer.AcademicYear(year.AcademicYear) != year.AcademicYear ||
                 !string.IsNullOrWhiteSpace(year.GradeLevel) &&
@@ -118,10 +120,11 @@ public static partial class TranscriptRules
                 return "IB subjects must have unique subject codes within each year.";
             foreach (var row in year.IbSubjects)
                 if (row == null || !ValidCode(row.SubjectCode) || string.IsNullOrWhiteSpace(row.SubjectName) || row.SubjectName.Length > 255 ||
-                    row.Level is not (null or "" or "HL" or "SL") ||
-                    new[] { row.PredictedGrade, row.Term1, row.Term2, row.Term3, row.Term4 }
-                        .Any(value => !string.IsNullOrWhiteSpace(value) && !IbMarkPattern().IsMatch(value)))
-                    return "IB marks must be 1–7, A–E, Pass or Fail; levels must be HL or SL.";
+                    row.SubjectName.Any(char.IsControl) || row.Level is not (null or "" or "HL" or "SL" or "CORE") ||
+                    !string.IsNullOrEmpty(row.PredictedGrade) && !IbPredictionPattern().IsMatch(row.PredictedGrade) ||
+                    new[] { row.Term1, row.Term2, row.Term3, row.Term4 }
+                        .Any(value => !string.IsNullOrEmpty(value) && !IbTermPattern().IsMatch(value)))
+                    return "IB predictions must be 1–7 with an optional + or -; term marks must be 1–7 in half-point steps. Core marks may be A–E, Pass or Fail. Levels must be HL, SL or CORE.";
         }
         return null;
     }
@@ -139,6 +142,8 @@ public static partial class TranscriptRules
     private static partial Regex ClassPattern();
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")]
     private static partial Regex SubjectCodePattern();
-    [GeneratedRegex(@"^(?:[1-7]|[A-E]|Pass|Fail)$")]
-    private static partial Regex IbMarkPattern();
+    [GeneratedRegex(@"^(?:[1-7][+-]?|[A-E]|Pass|Fail)\z")]
+    private static partial Regex IbPredictionPattern();
+    [GeneratedRegex(@"^(?:[1-6](?:\.5)?|7|[A-E]|Pass|Fail)\z")]
+    private static partial Regex IbTermPattern();
 }
