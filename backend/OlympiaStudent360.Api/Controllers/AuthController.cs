@@ -188,6 +188,9 @@ public class AuthController : ControllerBase
     {
         IsTeacher = access.IsTeacher,
         HasAll = access.HasAll,
+        RestrictsSubjects = access.RestrictsSubjects,
+        SubjectKeys = access.SubjectKeys.ToList(),
+        CanAccessCareerGuidance = access.CanAccessCareerGuidance,
         RestrictsClasses = access.RestrictsClasses,
         RestrictsStudents = access.RestrictsStudents,
         Scopes = access.Scopes.OrderBy(item => item).ToList(),

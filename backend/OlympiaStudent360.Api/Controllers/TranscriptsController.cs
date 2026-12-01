@@ -24,7 +24,14 @@ public class TranscriptsController(
     InFlightRequestCoalescer? requests = null) : ControllerBase
 {
     private static readonly JsonSerializerOptions RecordJsonOptions = new(JsonSerializerDefaults.Web);
-    private bool CanEditRecord => userAccess.Current.CanAccessAcademic &&
+    // Whole transcripts are unavailable to subject-restricted viewers. All entry points enforce
+    // CanAccessWorkspace, then retain the existing student scope and efficient transcript joins.
+    // Skipping redundant department filters here avoids correlated probes over historical scores.
+    private IQueryable<CanvasCourseScore> TranscriptScores => context.CanvasCourseScores.IgnoreQueryFilters();
+    private IQueryable<CanvasSubmission> TranscriptSubmissions => context.CanvasSubmissions.IgnoreQueryFilters();
+    private IQueryable<CanvasEnrollment> TranscriptEnrollments => context.CanvasEnrollments.IgnoreQueryFilters();
+    private IQueryable<CanvasCourse> TranscriptCourses => context.CanvasCourses.IgnoreQueryFilters();
+    private bool CanEditRecord => userAccess.Current.CanAccessWorkspace &&
         userAccess.Current.Role is "Admin" or "SchoolAdministration" or "Principal" or "Teacher";
 
     [HttpPut("students/{studentId:int}/record")]
@@ -85,7 +92,7 @@ public class TranscriptsController(
         // repeat a student-wide submission lookup for every score and for every aggregate query.
         var overridden = scores.Where(score => score.EnrollmentOverrideScore != null || score.GradesOverrideScore != null)
             .Select(score => score.Id);
-        var graded = context.CanvasSubmissions.AsNoTracking().Where(submission => submission.StudentProfileId != null && submission.Score != null &&
+        var graded = TranscriptSubmissions.AsNoTracking().Where(submission => submission.StudentProfileId != null && submission.Score != null &&
             submission.Excused != true && submission.Assignment != null &&
             !submission.Assignment.OmitFromFinalGrade && submission.Assignment.PointsPossible > 0);
         var supported = from score in scores
@@ -126,7 +133,7 @@ public class TranscriptsController(
         [FromQuery] string? search = null,
         [FromQuery] int limit = 10)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
         var term = search?.Trim();
         if (string.IsNullOrWhiteSpace(term) || term.Length < 2)
             return Ok(new List<TranscriptStudentDto>());
@@ -135,7 +142,7 @@ public class TranscriptsController(
         limit = Math.Clamp(limit, 1, 20);
         var pattern = $"%{EscapeLikePattern(term)}%";
         var students = await VisibleStudents()
-            .Where(student => context.CanvasCourseScores.Any(score =>
+            .Where(student => TranscriptScores.Any(score =>
                 score.StudentProfileId == student.Id &&
                 score.Enrollment!.Course!.EnrollmentTermName != null &&
                 score.Enrollment.Course.EnrollmentTermName != "" &&
@@ -166,14 +173,14 @@ public class TranscriptsController(
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 10, 50);
         var term = search?.Trim();
         if (term?.Length > 100) term = term[..100];
 
         var query = VisibleStudents()
-            .Where(student => context.CanvasCourseScores.Any(score =>
+            .Where(student => TranscriptScores.Any(score =>
                 score.StudentProfileId == student.Id &&
                 score.Enrollment!.Course!.EnrollmentTermName != null &&
                 score.Enrollment.Course.EnrollmentTermName != "" &&
@@ -221,12 +228,12 @@ public class TranscriptsController(
     [HttpGet("catalog")]
     public async Task<ActionResult<TranscriptCatalogDto>> GetCatalog(CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         var key = $"transcript-catalog:v2:{userAccess.Current.CacheKey}";
         if (cache != null && cache.TryGetValue<TranscriptCatalogDto>(key, out var cached)) return Ok(cached);
         // Selection metadata comes from the course directory. No marks, submissions or GPA are read.
-        var courses = await userAccess.ApplyStudentScope(context.CanvasEnrollments.AsNoTracking(), row => row.Student)
+        var courses = await userAccess.ApplyStudentScope(TranscriptEnrollments.AsNoTracking(), row => row.Student)
             .Where(row => row.Student != null && row.Course != null)
             .Select(row => new { row.CanvasCourseId, row.Course!.SisCourseId, row.Course.CourseCode,
                 row.Course.Name, row.Course.CanvasGradeLevel, row.Course.EnrollmentTermName, row.Course.EndAt })
@@ -262,7 +269,7 @@ public class TranscriptsController(
         [FromQuery] string? gradeLevel = null,
         CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         academicYear = academicYear?.Trim();
         gradeLevel = gradeLevel?.Trim();
@@ -366,7 +373,7 @@ public class TranscriptsController(
         var authored = recordRows.ToDictionary(row => row.StudentProfileId, ReadRecord);
         var selectedRecord = studentId.HasValue && authored.TryGetValue(studentId.Value, out var savedRecord)
             ? savedRecord : new TranscriptRecordDto();
-        var scores = userAccess.ApplyStudentScope(context.CanvasCourseScores.AsNoTracking(), score => score.Student!)
+        var scores = userAccess.ApplyStudentScope(TranscriptScores.AsNoTracking(), score => score.Student!)
             .Where(score =>
                 (score.GradingPeriodStartDate == null || score.GradingPeriodStartDate <= DateTime.UtcNow) &&
                 score.Enrollment!.Course!.EnrollmentTermName != null &&
@@ -381,7 +388,7 @@ public class TranscriptsController(
             // Resolve the bounded course IDs from directory metadata before touching marks.
             // Use the codebase's explicit predicates: this MySQL provider cannot reliably map
             // captured IN collections inside the qualified-score UNION.
-            var directory = await context.CanvasCourses.AsNoTracking().Select(course => new {
+            var directory = await TranscriptCourses.AsNoTracking().Select(course => new {
                 course.CanvasCourseId, course.Name, course.CourseCode, course.CanvasGradeLevel,
                 course.EnrollmentTermName }).ToListAsync(cancellationToken);
             if (academicYear != null)
@@ -684,7 +691,7 @@ public class TranscriptsController(
         [FromQuery] string[]? excludedSubjects = null,
         CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         var excludedSubjectCodes = ExcludedSubjectCodes(excludedSubjects);
         academicYear = academicYear.Trim();
@@ -702,7 +709,7 @@ public class TranscriptsController(
             className?.Length > 50)
             return BadRequest(new { Message = "Invalid academic year or grade level." });
 
-        var academicYearAliases = (await context.CanvasCourses.AsNoTracking()
+        var academicYearAliases = (await TranscriptCourses.AsNoTracking()
                 .Where(course => course.EnrollmentTermName != null && course.EnrollmentTermName != "")
                 .Select(course => course.EnrollmentTermName!)
                 .Distinct()
@@ -716,7 +723,7 @@ public class TranscriptsController(
 
         var (academicYearStart, academicYearEnd) =
             DashboardPeriodNormalizer.AcademicYearRange(academicYear);
-        var baseQuery = userAccess.ApplyStudentScope(context.CanvasCourseScores.AsNoTracking(), score => score.Student!)
+        var baseQuery = userAccess.ApplyStudentScope(TranscriptScores.AsNoTracking(), score => score.Student!)
             .WhereMatchesAny(score => score.Enrollment!.Course!.EnrollmentTermName,
                 academicYearAliases, score => score.GradingPeriodEndDate >= academicYearStart &&
                     score.GradingPeriodEndDate < academicYearEnd)
@@ -724,7 +731,7 @@ public class TranscriptsController(
                     (score.GradingPeriodStartDate == null || score.GradingPeriodStartDate <= DateTime.UtcNow) &&
                 (score.EnrollmentOverrideScore != null || score.GradesOverrideScore != null ||
                     score.CurrentScore != null || score.FinalScore != null));
-        var courseCandidates = (await context.CanvasCourses.AsNoTracking().Select(course => new { course.CanvasCourseId,
+        var courseCandidates = (await TranscriptCourses.AsNoTracking().Select(course => new { course.CanvasCourseId,
             course.Name, course.CourseCode, course.CanvasGradeLevel }).ToListAsync(cancellationToken))
             .Select(course => (course.CanvasCourseId, Grade: TranscriptRules.HistoricalGrade(course.Name, course.CourseCode, course.CanvasGradeLevel)))
             .ToArray();
@@ -902,7 +909,7 @@ public class TranscriptsController(
         if (!string.IsNullOrWhiteSpace(term))
         {
             var normalizedTerm = DashboardPeriodNormalizer.Term(term);
-            var termAliases = (await context.CanvasCourseScores.AsNoTracking()
+            var termAliases = (await TranscriptScores.AsNoTracking()
                     .Where(score => score.GradingPeriodTitle != null)
                     .Select(score => score.GradingPeriodTitle!)
                     .Distinct()

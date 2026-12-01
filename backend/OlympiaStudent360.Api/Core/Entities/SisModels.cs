@@ -10,6 +10,7 @@ public sealed class SisWarehouseRecord : BaseEntity
     public string? SchoolId { get; set; }
     public string? SchoolYearId { get; set; }
     public string? StudentUserId { get; set; }
+    public string? SubjectId { get; set; }
     public string? RecordType { get; set; }
     public DateTime? RecordDate { get; set; }
     public bool IsDeleted { get; set; }

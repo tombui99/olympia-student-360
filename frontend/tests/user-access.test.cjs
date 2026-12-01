@@ -57,8 +57,32 @@ test('grade permissions are included in the actual access API request', () => {
   try {
     runInInjectionContext(injector, () => new UserAccessService().update('teacher', ['Grade'], [], [], ['8', '9']).subscribe());
     assert.deepEqual(sent, { url: 'http://test/api/user-access/teacher',
-      body: { scopes: ['Grade'], homerooms: [], schoolLevels: [], gradeLevels: ['8', '9'] } });
+      body: { scopes: ['Grade'], homerooms: [], schoolLevels: [], gradeLevels: ['8', '9'], subjectKeys: [] } });
   } finally { injector.destroy(); }
+});
+
+test('department assignments persist source subject keys and deputy school levels', () => {
+  const calls = [];
+  const departmentTeacher = { ...teacher, scopes: ['DepartmentDeputy'], schoolLevels: ['Primary'], subjectKeys: ['sis:20'] };
+  const service = {
+    load: () => of({ users: [departmentTeacher], availableScopes: [...scopes, 'DepartmentHead', 'DepartmentDeputy', 'UCC'],
+      availableHomerooms: [], availableSchoolLevels: ['Primary'], availableGradeLevels: grades,
+      availableSubjects: [{key: 'sis:20', name: 'SIS Math'}, {key: 'canvas:30', name: 'Canvas Science'}] }),
+    update: (id, selected, homerooms, schoolLevels, gradeLevels, subjectKeys) => {
+      calls.push({selected, schoolLevels, subjectKeys});
+      return of({...departmentTeacher, scopes: selected, schoolLevels, subjectKeys});
+    },
+  };
+  const component = new UserAccessManagementComponent(service, language);
+  component.ngOnInit();
+  component.toggleSubject('canvas:30');
+  component.save();
+  assert.deepEqual(calls[0], {selected: ['DepartmentDeputy'], schoolLevels: ['Primary'], subjectKeys: ['sis:20', 'canvas:30']});
+  component.toggleScope('DepartmentHead');
+  assert.equal(component.hasScope('DepartmentDeputy'), false);
+  component.toggleScope('All');
+  component.toggleScope('UCC');
+  assert.deepEqual([...component.selectedScopes()], ['UCC']);
 });
 
 test('account editor validates grade selections and includes them in update requests', () => {

@@ -46,7 +46,7 @@
   "nav.healthVisits": "Health visits",
   "nav.behaviours": "Student behaviours",
   "nav.projects": "Student projects",
-  "nav.busAttendance": "Bus behaviours",
+  "nav.busAttendance": "Bus management",
   "nav.mentalHealth": "Mental health",
   "nav.supportJourney": "Support & development",
   "navSection.overview": "Overview",
@@ -2411,5 +2411,16 @@
   "transcript.editor.vietnameseSubject": "Vietnamese subject name (optional override)",
   "transcript.summaryScopeHelp": "Choose an academic year and grade to load a summary. For an individual transcript or PDF, choose a student.",
   "transcript.chooseGrade": "Choose a grade",
-  "transcript.loadSummary": "Load summary"
+  "transcript.loadSummary": "Load summary",
+  "nav.subjectGradebooks": "Subject gradebooks",
+  "access.subjects": "Permitted subjects",
+  "access.subjectsHint": "Select Canvas subject accounts and SIS subjects. Heads can view all school levels for assigned subjects. Deputies can view only their assigned school levels.",
+  "access.scope.DepartmentHead.title": "Department head",
+  "access.scope.DepartmentHead.description": "View assigned subjects across all three school levels.",
+  "access.scope.DepartmentDeputy.title": "Department deputy",
+  "access.scope.DepartmentDeputy.description": "View assigned subjects within selected school levels.",
+  "access.scope.UCC.title": "UCC",
+  "access.scope.UCC.description": "Career guidance, university and overseas study applications.",
+  "access.configureSubjects": "Assign department subjects in User Access Management.",
+  "access.selectSubjects": "Select at least one permitted subject."
 }

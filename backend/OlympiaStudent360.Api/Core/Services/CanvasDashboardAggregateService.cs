@@ -188,6 +188,8 @@ public sealed class CanvasDashboardAggregateService
         long[]? affectedCourseIds = null,
         List<ReportingPeriod>? periods = null)
     {
+        if (_db.RestrictAcademicSubjects)
+            throw new InvalidOperationException("Canvas report publication requires an unrestricted background context.");
         completedSyncRunId ??= await LatestCompletedSyncRunIdAsync(cancellationToken);
         periods ??= await LoadPeriodsAsync(cancellationToken);
         var courseIds = affectedCourseIds ?? await _db.CanvasCourses.AsNoTracking()
@@ -200,14 +202,14 @@ public sealed class CanvasDashboardAggregateService
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
         if (affectedCourseIds is null)
         {
-            await _db.CanvasLeadershipReportAggregates.ExecuteDeleteAsync(cancellationToken);
-            await _db.CanvasDashboardMetricAggregates.ExecuteDeleteAsync(cancellationToken);
+            await _db.CanvasLeadershipReportAggregates.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
+            await _db.CanvasDashboardMetricAggregates.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
         }
         else if (courseIds.Length > 0)
         {
-            await _db.CanvasLeadershipReportAggregates
+            await _db.CanvasLeadershipReportAggregates.IgnoreQueryFilters()
                 .WhereMatchesAnyValue(item => item.CanvasCourseId, courseIds).ExecuteDeleteAsync(cancellationToken);
-            await _db.CanvasDashboardMetricAggregates
+            await _db.CanvasDashboardMetricAggregates.IgnoreQueryFilters()
                 .WhereMatchesAnyValue(item => item.CanvasCourseId, courseIds).ExecuteDeleteAsync(cancellationToken);
         }
         // Bound peak memory to one course instead of retaining millions of assignment

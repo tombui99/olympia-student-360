@@ -15,8 +15,11 @@ public static class TeacherAccessScopes
     public const string Class = "Class";
     public const string SchoolLevel = "SchoolLevel";
     public const string Grade = "Grade";
+    public const string DepartmentHead = "DepartmentHead";
+    public const string DepartmentDeputy = "DepartmentDeputy";
+    public const string UCC = "UCC";
 
-    public static readonly string[] Values = [All, Health, Bus, Academic, Class, SchoolLevel, Grade];
+    public static readonly string[] Values = [All, Health, Bus, Academic, Class, SchoolLevel, Grade, DepartmentHead, DepartmentDeputy, UCC];
 
     public static bool IsValid(string value) =>
         Values.Contains(value, StringComparer.OrdinalIgnoreCase);
@@ -64,6 +67,12 @@ public sealed record UserAccessSnapshot(
     IReadOnlyList<string> SchoolLevels)
 {
     public IReadOnlyList<string> GradeLevels { get; init; } = [];
+    public IReadOnlyList<string> SubjectKeys { get; init; } = [];
+    public IReadOnlyList<long> CanvasAccountIds { get; init; } = [];
+    public bool RestrictsSubjects => IsTeacher && !HasAll &&
+        (Scopes.Contains(TeacherAccessScopes.DepartmentHead) || Scopes.Contains(TeacherAccessScopes.DepartmentDeputy));
+    public bool IsDepartmentDeputy => RestrictsSubjects && Scopes.Contains(TeacherAccessScopes.DepartmentDeputy);
+    public bool CanAccessCareerGuidance => HasAll || Scopes.Contains(TeacherAccessScopes.UCC);
 
     public bool IsTeacher => string.Equals(Role, "Teacher", StringComparison.OrdinalIgnoreCase);
     public bool HasAll => !IsTeacher || Scopes.Contains(TeacherAccessScopes.All);
@@ -71,26 +80,32 @@ public sealed record UserAccessSnapshot(
     public bool CanAccessBus => HasAll || Scopes.Contains(TeacherAccessScopes.Bus);
     public bool CanAccessAcademic => HasAll || Scopes.Contains(TeacherAccessScopes.Academic) ||
         Scopes.Contains(TeacherAccessScopes.Class) || Scopes.Contains(TeacherAccessScopes.SchoolLevel) ||
-        Scopes.Contains(TeacherAccessScopes.Grade);
-    public bool CanAccessWorkspace => CanAccessAcademic;
-    public bool CanAccessAtRisk => CanAccessAcademic;
-    public bool CanAccessCommendations => CanAccessAcademic;
+        Scopes.Contains(TeacherAccessScopes.Grade) || RestrictsSubjects;
+    public bool CanAccessWorkspace => CanAccessAcademic && !RestrictsSubjects;
+    public bool CanAccessAtRisk => CanAccessAcademic && !RestrictsSubjects;
+    public bool CanAccessCommendations => CanAccessAcademic && !RestrictsSubjects;
     public bool CanAccessSupport => CanAccessAcademic || CanAccessHealth;
     public bool CanAccessForms => CanAccessAcademic || CanAccessHealth || CanAccessBus;
     public bool CanManageForms => HasAll || Scopes.Contains(TeacherAccessScopes.Academic) ||
         Scopes.Contains(TeacherAccessScopes.Health) || Scopes.Contains(TeacherAccessScopes.Bus);
     public bool RestrictsClasses => IsTeacher && !HasAll && Scopes.Contains(TeacherAccessScopes.Class);
     public bool RestrictsStudents => IsTeacher && !HasAll &&
-        (Scopes.Count == 0 || Scopes.Contains(TeacherAccessScopes.Class) ||
+        (IsDepartmentDeputy || Scopes.Count == 0 || Scopes.Contains(TeacherAccessScopes.Class) ||
          Scopes.Contains(TeacherAccessScopes.SchoolLevel) || Scopes.Contains(TeacherAccessScopes.Grade));
     public string CacheKey => !IsTeacher
         ? $"role:{Role.ToLowerInvariant()}"
         : $"teacher:{string.Join(',', Scopes.Order())}:{string.Join(',', Homerooms.Order())}:" +
-          string.Join(',', SchoolLevels.Order()) + $":{string.Join(',', GradeLevels.Order())}";
+          string.Join(',', SchoolLevels.Order()) + $":{string.Join(',', GradeLevels.Order())}:" +
+          string.Join(',', SubjectKeys.Order()) + $":{string.Join(',', CanvasAccountIds.Order())}";
 
     public bool CanAccessStudent(string? homeroom, string? gradeLevel, string? canvasGradeLevel)
     {
         if (!RestrictsStudents) return true;
+        if (IsDepartmentDeputy)
+        {
+            var deputyGrade = (!string.IsNullOrWhiteSpace(gradeLevel) ? gradeLevel : canvasGradeLevel)?.Trim();
+            return SchoolLevels.Any(level => TeacherSchoolLevels.IncludesGrade(level, deputyGrade));
+        }
         if (RestrictsClasses && !string.IsNullOrWhiteSpace(homeroom) &&
             Homerooms.Contains(homeroom, StringComparer.OrdinalIgnoreCase)) return true;
         var grade = (!string.IsNullOrWhiteSpace(gradeLevel) ? gradeLevel : canvasGradeLevel)?.Trim();
@@ -130,10 +145,22 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
 {
     public const string HttpContextItemKey = "olympia-user-access";
 
-    public UserAccessSnapshot Current =>
-        httpContextAccessor.HttpContext?.Items[HttpContextItemKey] as UserAccessSnapshot
-        ?? new UserAccessSnapshot(null, "Teacher",
-            new HashSet<string>([TeacherAccessScopes.All], StringComparer.OrdinalIgnoreCase), [], []);
+    public UserAccessSnapshot Current
+    {
+        get
+        {
+            var snapshot = httpContextAccessor.HttpContext?.Items[HttpContextItemKey] as UserAccessSnapshot
+                ?? new UserAccessSnapshot(null, "Teacher",
+                    new HashSet<string>([TeacherAccessScopes.All], StringComparer.OrdinalIgnoreCase), [], []);
+            context.RestrictAcademicSubjects = snapshot.RestrictsSubjects;
+            context.RestrictAcademicSchoolLevels = snapshot.IsDepartmentDeputy;
+            context.AllowedAcademicGrades = "," + string.Join(',', snapshot.SchoolLevels.SelectMany(TeacherSchoolLevels.Grades).Distinct()) + ",";
+            context.AllowedCanvasAccounts = "," + string.Join(',', snapshot.CanvasAccountIds) + ",";
+            context.AllowedSisSubjects = "," + string.Join(',', snapshot.SubjectKeys
+                .Where(key => key.StartsWith("sis:", StringComparison.Ordinal)).Select(key => key[4..])) + ",";
+            return snapshot;
+        }
+    }
 
     public async Task<UserAccessSnapshot> LoadAsync(ClaimsPrincipal principal)
     {
@@ -174,9 +201,21 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
             .Where(item => item.UserId == userId)
             .Select(item => item.GradeLevel)
             .ToListAsync();
+        var subjectKeys = await context.TeacherSubjectAccesses.AsNoTracking()
+            .Where(item => item.UserId == userId).Select(item => item.SubjectKey).ToListAsync();
+        var selectedAccounts = subjectKeys.Where(key => key.StartsWith("canvas:", StringComparison.Ordinal))
+            .Select(key => long.TryParse(key[7..], out var id) ? id : 0).Where(id => id > 0).ToList();
+        var accounts = await context.CanvasAccounts.AsNoTracking()
+            .Select(item => new { item.CanvasAccountId, item.ParentAccountId }).ToListAsync();
+        var accountIds = selectedAccounts.ToHashSet();
+        var queue = new Queue<long>(selectedAccounts);
+        while (queue.TryDequeue(out var parent))
+            foreach (var child in accounts.Where(item => item.ParentAccountId == parent))
+                if (accountIds.Add(child.CanvasAccountId)) queue.Enqueue(child.CanvasAccountId);
         return new UserAccessSnapshot(userId, role, canonicalScopes, homerooms, schoolLevels)
         {
-            GradeLevels = NormalizeGradeLevels(gradeLevels)
+            GradeLevels = NormalizeGradeLevels(gradeLevels), SubjectKeys = subjectKeys,
+            CanvasAccountIds = accountIds.Order().ToList()
         };
     }
 
@@ -215,7 +254,7 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
             fallbackHomeroomSelector.Parameters[0], parameter).Visit(fallbackHomeroomSelector.Body)!;
         var notNull = Expression.NotEqual(student, Expression.Constant(null, typeof(StudentProfile)));
         Expression match = Expression.AndAlso(notNull, StudentMatch(student, access));
-        if (access.RestrictsClasses)
+        if (access.RestrictsClasses && !access.IsDepartmentDeputy)
         {
             match = Expression.OrElse(match,
                 HomeroomMatch(fallbackHomeroom, access.Homerooms));
@@ -225,6 +264,15 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
 
     private static Expression StudentMatch(Expression student, UserAccessSnapshot access)
     {
+        if (access.IsDepartmentDeputy)
+        {
+            var sisGrade = Expression.Property(student, nameof(StudentProfile.GradeLevel));
+            var canvasGrade = Expression.Property(student, nameof(StudentProfile.CanvasGradeLevel));
+            var effective = Expression.Condition(
+                Expression.AndAlso(Expression.NotEqual(sisGrade, Expression.Constant(null, typeof(string))),
+                    Expression.NotEqual(sisGrade, Expression.Constant(""))), sisGrade, canvasGrade);
+            return GradeMatch(effective, access.SchoolLevels.SelectMany(TeacherSchoolLevels.Grades));
+        }
         Expression? match = null;
         if (access.RestrictsClasses)
         {
@@ -326,6 +374,7 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
         {
             var access = await accessService.LoadAsync(context.User);
             context.Items[UserAccessService.HttpContextItemKey] = access;
+            _ = accessService.Current;
             if (access.IsTeacher && !CanAccessPath(context.Request.Path, access))
             {
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
@@ -346,6 +395,7 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
         var path = requestPath.Value?.ToLowerInvariant() ?? "";
         if (!path.StartsWith("/api/")) return true;
 
+        if (path.StartsWith("/api/transcripts/sis")) return access.CanAccessAcademic;
         if (path.StartsWith("/api/transcripts") || path.StartsWith("/api/dashboard/canvas-explore"))
             return access.CanAccessAcademic && access.CanAccessWorkspace;
         if (path.StartsWith("/api/reports/health-visits")) return access.CanAccessHealth;
@@ -357,10 +407,10 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
             return access.CanAccessWorkspace;
         if (path.StartsWith("/api/customforms") || path.StartsWith("/api/custom-forms"))
             return access.CanAccessForms;
-        if (path.StartsWith("/api/career-guidance")) return access.CanAccessAcademic;
+        if (path.StartsWith("/api/career-guidance")) return access.CanAccessCareerGuidance;
         if (path.StartsWith("/api/support-actions")) return access.CanAccessSupport;
         if (path.StartsWith("/api/students/at-risk") || path.StartsWith("/api/students/commendations") ||
-            path.StartsWith("/api/students/classification-settings")) return access.CanAccessAcademic;
+            path.StartsWith("/api/students/classification-settings")) return access.CanAccessAtRisk;
         if (path.StartsWith("/api/students/") && path.Contains("/canvas/")) return access.CanAccessAcademic;
         if (path.StartsWith("/api/students/") && (path.EndsWith("/behaviours") ||
             path.EndsWith("/projects") || path.Contains("/parents/"))) return access.CanAccessAcademic;

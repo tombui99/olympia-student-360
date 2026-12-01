@@ -4,6 +4,9 @@ namespace OlympiaStudent360.Api.Core.DTOs;
 
 public class UserAccessCapabilitiesDto
 {
+    public bool CanAccessCareerGuidance { get; set; }
+    public bool RestrictsSubjects { get; set; }
+    public List<string> SubjectKeys { get; set; } = [];
     public bool IsTeacher { get; set; }
     public bool HasAll { get; set; }
     public bool RestrictsClasses { get; set; }
@@ -25,6 +28,7 @@ public class UserAccessCapabilitiesDto
 
 public class TeacherAccessUserDto
 {
+    public List<string> SubjectKeys { get; set; } = [];
     public string UserId { get; set; } = default!;
     public string Username { get; set; } = default!;
     public string? Email { get; set; }
@@ -37,6 +41,7 @@ public class TeacherAccessUserDto
 
 public class UserAccessManagementDto
 {
+    public List<SubjectAccessOption> AvailableSubjects { get; set; } = [];
     public List<TeacherAccessUserDto> Users { get; set; } = [];
     public List<string> AvailableScopes { get; set; } = [];
     public List<string> AvailableHomerooms { get; set; } = [];
@@ -46,9 +51,12 @@ public class UserAccessManagementDto
 
 public class UpdateTeacherAccessDto
 {
+    public List<string> SubjectKeys { get; set; } = [];
     [Required]
     public List<string> Scopes { get; set; } = [];
     public List<string> Homerooms { get; set; } = [];
     public List<string> SchoolLevels { get; set; } = [];
     public List<string> GradeLevels { get; set; } = [];
 }
+
+public sealed record SubjectAccessOption(string Key, string Name);

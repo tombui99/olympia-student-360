@@ -27,6 +27,9 @@ export interface CurrentUserDto {
 }
 
 export interface UserAccessCapabilitiesDto {
+  canAccessCareerGuidance?: boolean;
+  restrictsSubjects?: boolean;
+  subjectKeys?: string[];
   isTeacher: boolean;
   hasAll: boolean;
   canAccessAcademic: boolean;

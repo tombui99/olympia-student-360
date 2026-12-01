@@ -455,7 +455,7 @@ public class AdminUsersController : ControllerBase
                     UserAccessService.NormalizeHomerooms(requestedHomerooms).Select(homeroom =>
                         new TeacherClassAccess { UserId = userId, Homeroom = homeroom }));
             }
-            if (scopes.Contains(TeacherAccessScopes.SchoolLevel))
+            if (scopes.Contains(TeacherAccessScopes.SchoolLevel) || scopes.Contains(TeacherAccessScopes.DepartmentDeputy))
             {
                 _context.TeacherSchoolLevelAccesses.AddRange(
                     UserAccessService.NormalizeSchoolLevels(requestedSchoolLevels).Select(schoolLevel =>

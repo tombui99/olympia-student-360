@@ -337,6 +337,7 @@ public sealed class SisSyncRunner
             _ => SisJson.Text(SisJson.Child(record, "student"), "user_id")
         };
         row.RecordType = type;
+        row.SubjectId = gradebook ? SisJson.RefId(record, "subject") : null;
         row.RecordDate = date;
         row.IsDeleted = deleted;
         if (gradebook && !deleted) SisGradebookCell.Read(record, type!);

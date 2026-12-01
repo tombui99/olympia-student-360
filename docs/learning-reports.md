@@ -1,5 +1,9 @@
 # Learning and assignment reports
 
+Assignment-level subject gradebooks and explicit Master Classes are documented in
+[the Student 360 review requirements](student360-review-requirements.md#subject-gradebooks-bcm-01-bcm-02-bcm-04).
+They provide a separate source-record drill-down and keep the aggregate reports below unchanged.
+
 The four configurable reports under `/reports` use `CanvasDashboardMetricAggregates` as their
 numeric source. A successful Canvas sync first commits its `CanvasSyncRun` completion and advances
 the watermark. That completed run then triggers a rebuild of the student, course, assignment, and

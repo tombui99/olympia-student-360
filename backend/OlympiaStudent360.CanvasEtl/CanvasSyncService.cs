@@ -25,6 +25,8 @@ internal sealed partial class CanvasSyncService
 
     public async Task<CanvasSyncSummary> Run(bool replaceExisting, CancellationToken cancellationToken)
     {
+        if (_db.RestrictAcademicSubjects)
+            throw new InvalidOperationException("Canvas import requires an unrestricted background context.");
         if (_options.SinceUtc is { } sinceUtc)
         {
             Console.WriteLine(
@@ -929,11 +931,11 @@ internal sealed partial class CanvasSyncService
     {
         Console.WriteLine("Explicit replace requested; removing existing Canvas warehouse rows.");
         await using var transaction = await _db.Database.BeginTransactionAsync(cancellationToken);
-        await _db.CanvasCourseScores.ExecuteDeleteAsync(cancellationToken);
-        await _db.CanvasSubmissions.ExecuteDeleteAsync(cancellationToken);
-        await _db.CanvasEnrollments.ExecuteDeleteAsync(cancellationToken);
-        await _db.CanvasAssignments.ExecuteDeleteAsync(cancellationToken);
-        await _db.CanvasCourses.ExecuteDeleteAsync(cancellationToken);
+        await _db.CanvasCourseScores.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
+        await _db.CanvasSubmissions.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
+        await _db.CanvasEnrollments.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
+        await _db.CanvasAssignments.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
+        await _db.CanvasCourses.IgnoreQueryFilters().ExecuteDeleteAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
     }
 

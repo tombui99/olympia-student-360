@@ -46,7 +46,7 @@
   "nav.healthVisits": "Phòng y tế",
   "nav.behaviours": "Hành vi học sinh",
   "nav.projects": "Dự án học sinh",
-  "nav.busAttendance": "Hành vi xe buýt",
+  "nav.busAttendance": "Quản lý xe bus",
   "nav.mentalHealth": "Tâm lý học sinh",
   "nav.supportJourney": "Hỗ trợ và phát triển",
   "navSection.overview": "Tổng quan",
@@ -2411,5 +2411,16 @@
   "transcript.editor.vietnameseSubject": "Tên môn tiếng Việt (có thể chỉnh sửa)",
   "transcript.summaryScopeHelp": "Chọn năm học và khối để xem tổng hợp. Để xem hoặc xuất bảng điểm cá nhân, chọn học sinh.",
   "transcript.chooseGrade": "Chọn khối",
-  "transcript.loadSummary": "Xem tổng hợp"
+  "transcript.loadSummary": "Xem tổng hợp",
+  "nav.subjectGradebooks": "Sổ điểm bộ môn",
+  "access.subjects": "Môn học được phép xem",
+  "access.subjectsHint": "Chọn bộ môn theo tài khoản môn trên Canvas và môn trên SIS. Trưởng bộ môn xem cả 3 cấp theo các môn đã chọn. Phó bộ môn chỉ xem các cấp được phân công.",
+  "access.scope.DepartmentHead.title": "Trưởng bộ môn",
+  "access.scope.DepartmentHead.description": "Xem dữ liệu học tập của các môn được phân công ở cả 3 cấp.",
+  "access.scope.DepartmentDeputy.title": "Phó bộ môn",
+  "access.scope.DepartmentDeputy.description": "Xem các môn được phân công trong các cấp được chọn.",
+  "access.scope.UCC.title": "UCC",
+  "access.scope.UCC.description": "Hướng nghiệp, hồ sơ đại học và du học.",
+  "access.configureSubjects": "Phân công môn học cho trưởng/phó bộ môn tại Quản lý quyền truy cập.",
+  "access.selectSubjects": "Vui lòng chọn ít nhất một môn học được phép xem."
 }

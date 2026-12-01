@@ -138,6 +138,9 @@ interface ClassDrilldownPage {
           <p class="mt-2 max-w-3xl text-[#6f6877]">
             {{ languageService.t('reports.description') }}
           </p>
+          @if (authService.canAccess('academic')) {
+            <a routerLink="/subject-gradebooks" class="mt-3 inline-block text-sm font-semibold text-[#66358b] hover:underline">{{ languageService.t('nav.subjectGradebooks') }}</a>
+          }
         </div>
         <button
           class="no-print inline-flex items-center gap-2 rounded-md border border-[#d8d0df] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] shadow-sm transition hover:border-[#f3c246] hover:bg-[#fff8e1]"
@@ -926,7 +929,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly languageService = inject(LanguageService);
-  private readonly authService = inject(AuthenticationService);
+  readonly authService = inject(AuthenticationService);
   private readonly excel = inject(ReportExcelExportService);
   private readonly toast = inject(ToastService);
 

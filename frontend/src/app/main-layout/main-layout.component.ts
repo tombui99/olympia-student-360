@@ -31,7 +31,7 @@ interface NavItem {
   icon: IconDefinition;
   adminOnly?: boolean;
   accessManagerOnly?: boolean;
-  access?: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms';
+  access?: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career';
 }
 
 interface NavSection {
@@ -416,7 +416,8 @@ export class MainLayoutComponent {
       titleKey: 'navSection.data',
       items: [
         { path: '/support-journey', labelKey: 'nav.supportJourney', icon: faHandHoldingHeart, access: 'support' },
-        { path: '/career-guidance', labelKey: 'nav.careerGuidance', icon: faCompass, access: 'academic' },
+        { path: '/career-guidance', labelKey: 'nav.careerGuidance', icon: faCompass, access: 'career' },
+        { path: '/subject-gradebooks', labelKey: 'nav.subjectGradebooks', icon: faTableColumns, access: 'academic' },
         { path: '/behaviours', labelKey: 'nav.behaviours', icon: faAward, access: 'academic' },
         { path: '/projects', labelKey: 'nav.projects', icon: faClipboardList, access: 'academic' },
         { path: '/bus-attendance', labelKey: 'nav.busAttendance', icon: faTableColumns, access: 'bus' },

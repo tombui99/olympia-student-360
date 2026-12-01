@@ -98,6 +98,9 @@ raw documents are retained as warehouse history and are not consumed by the appl
 adapters remain available for explicit future use through `SIS_RESOURCES`, using path names without
 `/api/v1/`, e.g. `bus/attendances`. Health visits require `health-visits.read` and gradebooks
 require `gradebooks.read`.
+Bus logs require `bus.read`; after confirming that permission, add `bus/attendances` to
+`SIS_RESOURCES` to populate the Bus management and student Transport views. This feed is opt-in
+so a client without bus permission can continue importing the existing resources.
 A configured resource without its token scope fails the job; no feed is silently skipped.
 `schools` and `students` are mandatory.
 
@@ -119,8 +122,10 @@ it does not delete profiles. Empty student snapshots fail by default before reco
 The existing imported-report change queue is written with profile and health changes. After ingestion,
 the CLI refreshes imported reports and ERP meal views on the GitHub runner before declaring the job
 successful. Background API workers continue to handle later application changes. The health-visits projection writes into the existing `StudentHealthVisits` table used by `/health-visits`, student details and health reports. The source endpoint JSON for attendance, comments, buses,
-health profiles/examinations and timetables remains available for future read models. Those optional feeds do **not** write into bus exceptions or behaviour records, which have different semantics.
-There is no new frontend UI for those optional feeds in this change.
+health profiles/examinations and timetables remains available for future read models. Daily bus
+documents now feed the read-only SIS trip-log view described in
+[the review requirements](student360-review-requirements.md#sis-bus-logs-it-05). They do **not** write into
+bus exceptions or behaviour records, which have different semantics.
 
 ## Primary transcripts from gradebooks
 

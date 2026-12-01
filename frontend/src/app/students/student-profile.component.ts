@@ -15,6 +15,8 @@ import {
 import { StudentSupportJourneyComponent } from '../support-actions/student-support-journey.component';
 import { StudentCareerGuidanceComponent } from '../career-guidance/student-career-guidance.component';
 import { SisStudentMarksComponent } from '../transcripts/sis-student-marks.component';
+import { SisBusLogComponent } from './sis-bus-log.component';
+import { StudentHealthSurveysComponent } from './student-health-surveys.component';
 
 type ProfileSection =
   | 'overview'
@@ -31,7 +33,7 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
 
 @Component({
   selector: 'app-student-profile',
-  imports: [NgClass, FormsModule, NgxEchartsDirective, RouterLink, StudentCanvasSubmissionSheetComponent, StudentSupportJourneyComponent, StudentCareerGuidanceComponent, SisStudentMarksComponent],
+  imports: [NgClass, FormsModule, NgxEchartsDirective, RouterLink, StudentCanvasSubmissionSheetComponent, StudentSupportJourneyComponent, StudentCareerGuidanceComponent, SisStudentMarksComponent, SisBusLogComponent, StudentHealthSurveysComponent],
   template: `
     <section class="space-y-7">
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -560,6 +562,7 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
         }
 
         @if (activeSection() === 'transport') {
+        <app-sis-bus-log [studentId]="profile.id" />
         <section class="rounded-lg border border-[#ebe6ef] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)]">
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#ebe6ef] p-6">
             <div>
@@ -626,6 +629,7 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
         }
 
         @if (activeSection() === 'wellbeing') {
+        <app-student-health-surveys [studentId]="profile.id" />
         <section class="rounded-lg border border-[#ebe6ef] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)]">
           <div class="border-b border-[#ebe6ef] p-6">
             <h3 class="text-lg font-semibold text-[#32124f]">{{ languageService.t('studentProfile.mental.title') }}</h3>
@@ -1193,7 +1197,7 @@ export class StudentProfileComponent implements OnInit {
         if (item.id === 'transport') return this.authService.canAccess('bus');
         if (item.id === 'wellbeing') return this.authService.canAccess('health');
         if (item.id === 'support') return this.authService.canAccess('support');
-        if (item.id === 'career') return this.authService.canAccess('academic');
+        if (item.id === 'career') return this.authService.canAccess('career');
         if (['parents', 'behaviours', 'projects', 'learning'].includes(item.id)) {
           return this.authService.canAccess('academic');
         }

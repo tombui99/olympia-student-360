@@ -1,5 +1,6 @@
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { NgFor, NgIf } from '@angular/common';
 import { Subject, Subscription, debounceTime, distinctUntilChanged } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -19,7 +20,7 @@ const microsoftLinkErrors: Record<string, string> = {
 
 @Component({
   selector: 'app-account-management',
-  imports: [FormsModule, NgFor, NgIf],
+  imports: [FormsModule, NgFor, NgIf, RouterLink],
   template: `
     <section class="space-y-7">
       <div class="flex flex-wrap items-end justify-between gap-4">
@@ -216,6 +217,7 @@ const microsoftLinkErrors: Record<string, string> = {
                 <section class="rounded-lg border border-[#ded7e4] bg-[#faf9fc] p-4">
                   <span class="text-sm font-medium text-[#34243d]">{{ languageService.t('accounts.dataAccess') }}</span>
                   <p class="mt-1 text-xs text-[#756a7d]">{{ languageService.t('accounts.dataAccessHint') }}</p>
+                  <a routerLink="/admin/user-access" class="mt-2 inline-block text-xs font-semibold text-[#66358b] underline">{{ languageService.t('access.configureSubjects') }}</a>
                   <div class="mt-3 grid gap-2 sm:grid-cols-2">
                     @for (scope of accessScopes(); track scope) {
                       <label class="flex cursor-pointer items-center gap-3 rounded-md border border-[#ded7e4] bg-white px-3 py-2.5 text-sm">
@@ -250,7 +252,7 @@ const microsoftLinkErrors: Record<string, string> = {
                       }
                     </div>
                   }
-                  @if (form.accessScopes.includes('SchoolLevel') && !form.accessScopes.includes('All')) {
+                  @if ((form.accessScopes.includes('SchoolLevel') || form.accessScopes.includes('DepartmentDeputy')) && !form.accessScopes.includes('All')) {
                     <p class="mt-4 text-xs font-semibold uppercase tracking-[0.12em] text-[#817389]">{{ languageService.t('access.schoolLevels') }}</p>
                     <p class="mt-1 text-xs text-[#756a7d]">{{ languageService.t('access.schoolLevelsHint') }}</p>
                     <div class="mt-2 grid gap-2 sm:grid-cols-2">
@@ -478,9 +480,7 @@ export class AccountManagementComponent implements OnInit {
       microsoftSignInBlocked: this.savedMicrosoftSignInBlocked,
       role: user.role,
       newPassword: null,
-      accessScopes: user.accessScopes?.includes('All')
-        ? [...this.accessScopes()]
-        : user.accessScopes?.length ? user.accessScopes : [...this.accessScopes()],
+      accessScopes: user.accessScopes?.length ? [...user.accessScopes] : ['All'],
       homerooms: user.homerooms || [],
       schoolLevels: user.schoolLevels || [],
       gradeLevels: user.gradeLevels || [],
@@ -584,13 +584,15 @@ export class AccountManagementComponent implements OnInit {
   toggleAccessScope(scope: string): void {
     const selected = new Set(this.form.accessScopes);
     if (scope === 'All') {
-      if (selected.has('All')) selected.clear(); else this.accessScopes().forEach((item) => selected.add(item));
+      if (selected.has('All')) selected.clear(); else { selected.clear(); selected.add('All'); }
     } else if (selected.has(scope)) {
       selected.delete(scope);
       selected.delete('All');
     } else {
+      selected.delete('All');
       selected.add(scope);
-      if (this.accessScopes().filter((item) => item !== 'All').every((item) => selected.has(item))) selected.add('All');
+      if (scope === 'DepartmentHead') selected.delete('DepartmentDeputy');
+      if (scope === 'DepartmentDeputy') selected.delete('DepartmentHead');
     }
     this.form.accessScopes = [...selected];
   }
@@ -686,7 +688,7 @@ export class AccountManagementComponent implements OnInit {
       email: '',
       role: 'Teacher',
       newPassword: null,
-      accessScopes: [...this.accessScopes()],
+      accessScopes: ['All'],
       homerooms: [],
       schoolLevels: [],
       gradeLevels: [],

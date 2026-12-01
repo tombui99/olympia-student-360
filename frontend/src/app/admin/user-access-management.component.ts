@@ -26,24 +26,35 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
           <label class="block">
             <span class="text-xs font-bold uppercase tracking-[0.14em] text-[#817389]">{{ language.t('access.teachers') }}</span>
             <input class="mt-3 w-full rounded-md border border-[#d8d0df] px-3 py-2.5 text-sm outline-none focus:border-[#4b2070]"
-              [ngModel]="search()" (ngModelChange)="search.set($event)" [placeholder]="language.t('access.search')" />
+              [ngModel]="search()" (ngModelChange)="setSearch($event)" [placeholder]="language.t('access.search')" />
           </label>
-          <div class="mt-4 space-y-2">
-            @for (user of filteredUsers(); track user.userId) {
-              <button type="button" class="w-full rounded-lg border px-4 py-3 text-left transition"
+          <div class="mt-3 space-y-1">
+            @for (user of pagedUsers(); track user.userId) {
+              <button type="button" class="w-full min-w-0 rounded-md border px-3 py-1.5 text-left transition"
                 [class.border-[#5b35f2]]="selectedUser()?.userId === user.userId"
                 [class.bg-[#5337ed]]="selectedUser()?.userId === user.userId"
                 [class.text-white]="selectedUser()?.userId === user.userId"
                 [class.border-[#e0dae5]]="selectedUser()?.userId !== user.userId"
                 [class.hover:bg-[#f5f1f8]]="selectedUser()?.userId !== user.userId"
                 (click)="selectUser(user)">
-                <span class="block text-sm font-semibold">{{ user.fullName }}</span>
-                <span class="mt-1 block truncate text-xs opacity-75">{{ user.email || user.username }}</span>
+                <span class="block truncate text-sm font-semibold leading-5" [title]="user.fullName">{{ user.fullName }}</span>
+                <span class="block truncate text-xs leading-4 opacity-75" [title]="user.email || user.username">{{ user.email || user.username }}</span>
               </button>
             } @empty {
               <p class="px-2 py-5 text-sm text-[#756a7d]">{{ language.t('access.noTeachers') }}</p>
             }
           </div>
+          @if (filteredUsers().length) {
+            <nav class="mt-4 border-t border-[#e7e1eb] pt-4" [attr.aria-label]="language.t('access.teachers')">
+              <p class="text-xs text-[#756a7d]" role="status">{{ paginationLabel() }}</p>
+              <div class="mt-3 flex gap-2">
+                <button type="button" class="min-w-0 flex-1 rounded-md border border-[#d8d0df] bg-white px-2 py-2 text-xs font-semibold text-[#32124f] hover:bg-[#f5f1f8] disabled:cursor-not-allowed disabled:opacity-40"
+                  [disabled]="page() <= 1" (click)="goToPage(page() - 1)">{{ language.t('pagination.previous') }}</button>
+                <button type="button" class="min-w-0 flex-1 rounded-md border border-[#d8d0df] bg-white px-2 py-2 text-xs font-semibold text-[#32124f] hover:bg-[#f5f1f8] disabled:cursor-not-allowed disabled:opacity-40"
+                  [disabled]="page() >= totalPages()" (click)="goToPage(page() + 1)">{{ language.t('pagination.next') }}</button>
+              </div>
+            </nav>
+          }
         </aside>
 
         <main class="p-5 sm:p-7">
@@ -105,7 +116,21 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
                 </div>
               </section>
             }
-            @if (hasScope('SchoolLevel') && !hasScope('All')) {
+            @if ((hasScope('DepartmentHead') || hasScope('DepartmentDeputy')) && !hasScope('All')) {
+              <section class="mt-6 rounded-xl border border-[#ded7e4] bg-[#faf9fc] p-5">
+                <h4 class="font-semibold text-[#32124f]">{{ language.t('access.subjects') }}</h4>
+                <p class="mt-1 text-sm text-[#746a7c]">{{ language.t('access.subjectsHint') }}</p>
+                <div class="mt-4 grid max-h-72 gap-2 overflow-auto sm:grid-cols-2">
+                  @for (subject of subjects(); track subject.key) {
+                    <label class="flex items-center gap-3 rounded-md border bg-white px-3 py-2 text-sm">
+                      <input type="checkbox" class="accent-[#4b2070]" [checked]="selectedSubjects().has(subject.key)" (change)="toggleSubject(subject.key)" />
+                      <span>{{ subject.name }}</span>
+                    </label>
+                  }
+                </div>
+              </section>
+            }
+            @if ((hasScope('SchoolLevel') || hasScope('DepartmentDeputy')) && !hasScope('All')) {
               <section class="mt-6 rounded-xl border border-[#ded7e4] bg-[#faf9fc] p-5">
                 <h4 class="font-semibold text-[#32124f]">{{ language.t('access.schoolLevels') }}</h4>
                 <p class="mt-1 text-sm text-[#746a7c]">{{ language.t('access.schoolLevelsHint') }}</p>
@@ -141,20 +166,46 @@ export class UserAccessManagementComponent implements OnInit {
   readonly selectedHomerooms = signal(new Set<string>());
   readonly selectedSchoolLevels = signal(new Set<string>());
   readonly selectedGradeLevels = signal(new Set<string>());
+  readonly subjects = signal<{key: string; name: string}[]>([]);
+  readonly selectedSubjects = signal(new Set<string>());
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly success = signal<string | null>(null);
   readonly search = signal('');
+  readonly pageSize = 10;
+  private readonly requestedPage = signal(1);
 
   readonly filteredUsers = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
     return term ? this.users().filter((user) =>
       `${user.fullName} ${user.username} ${user.email || ''}`.toLocaleLowerCase().includes(term)) : this.users();
   });
+  readonly totalPages = computed(() => Math.max(1, Math.ceil(this.filteredUsers().length / this.pageSize)));
+  readonly page = computed(() => Math.min(this.requestedPage(), this.totalPages()));
+  readonly pagedUsers = computed(() => {
+    const start = (this.page() - 1) * this.pageSize;
+    return this.filteredUsers().slice(start, start + this.pageSize);
+  });
   readonly selectedCount = computed(() => this.selectedScopes().has('All')
     ? this.scopes().length : this.selectedScopes().size);
 
   constructor(private readonly accessService: UserAccessService, readonly language: LanguageService) {}
+
+  setSearch(value: string): void {
+    this.search.set(value);
+    this.requestedPage.set(1);
+  }
+
+  goToPage(page: number): void {
+    this.requestedPage.set(Math.max(1, Math.min(page, this.totalPages())));
+  }
+
+  paginationLabel(): string {
+    return this.language.t('accounts.paginationSummary')
+      .replace('{page}', String(this.page()))
+      .replace('{pages}', String(this.totalPages()))
+      .replace('{total}', String(this.filteredUsers().length));
+  }
 
   ngOnInit(): void {
     this.accessService.load().subscribe({
@@ -164,6 +215,7 @@ export class UserAccessManagementComponent implements OnInit {
         this.homerooms.set(data.availableHomerooms);
         this.schoolLevels.set(data.availableSchoolLevels);
         this.gradeLevels.set(data.availableGradeLevels ?? []);
+        this.subjects.set(data.availableSubjects ?? []);
         if (data.users.length) this.selectUser(data.users[0]);
       },
       error: () => this.error.set(this.language.t('access.loadError')),
@@ -172,10 +224,11 @@ export class UserAccessManagementComponent implements OnInit {
 
   selectUser(user: TeacherAccessUser): void {
     this.selectedUser.set(user);
-    this.selectedScopes.set(new Set(user.scopes.includes('All') ? this.scopes() : user.scopes));
+    this.selectedScopes.set(new Set(user.scopes));
     this.selectedHomerooms.set(new Set(user.homerooms));
     this.selectedSchoolLevels.set(new Set(user.schoolLevels));
     this.selectedGradeLevels.set(new Set(user.gradeLevels ?? []));
+    this.selectedSubjects.set(new Set(user.subjectKeys ?? []));
     this.error.set(null);
     this.success.set(null);
   }
@@ -185,13 +238,15 @@ export class UserAccessManagementComponent implements OnInit {
   toggleScope(scope: string): void {
     const next = new Set(this.selectedScopes());
     if (scope === 'All') {
-      if (next.has('All')) next.clear(); else this.scopes().forEach((item) => next.add(item));
+      if (next.has('All')) next.clear(); else { next.clear(); next.add('All'); }
     } else if (next.has(scope)) {
       next.delete(scope);
       next.delete('All');
     } else {
+      next.delete('All');
       next.add(scope);
-      if (this.scopes().filter((item) => item !== 'All').every((item) => next.has(item))) next.add('All');
+      if (scope === 'DepartmentHead') next.delete('DepartmentDeputy');
+      if (scope === 'DepartmentDeputy') next.delete('DepartmentHead');
     }
     this.selectedScopes.set(next);
   }
@@ -214,6 +269,12 @@ export class UserAccessManagementComponent implements OnInit {
     this.selectedGradeLevels.set(next);
   }
 
+  toggleSubject(key: string): void {
+    const next = new Set(this.selectedSubjects());
+    next.has(key) ? next.delete(key) : next.add(key);
+    this.selectedSubjects.set(next);
+  }
+
   save(): void {
     const user = this.selectedUser();
     if (!user || this.selectedScopes().size === 0) {
@@ -224,8 +285,12 @@ export class UserAccessManagementComponent implements OnInit {
       this.error.set(this.language.t('access.selectClass'));
       return;
     }
-    if (this.hasScope('SchoolLevel') && !this.hasScope('All') && this.selectedSchoolLevels().size === 0) {
+    if ((this.hasScope('SchoolLevel') || this.hasScope('DepartmentDeputy')) && !this.hasScope('All') && this.selectedSchoolLevels().size === 0) {
       this.error.set(this.language.t('access.selectSchoolLevel'));
+      return;
+    }
+    if ((this.hasScope('DepartmentHead') || this.hasScope('DepartmentDeputy')) && !this.hasScope('All') && this.selectedSubjects().size === 0) {
+      this.error.set(this.language.t('access.selectSubjects'));
       return;
     }
     if (this.hasScope('Grade') && !this.hasScope('All') && this.selectedGradeLevels().size === 0) {
@@ -234,11 +299,11 @@ export class UserAccessManagementComponent implements OnInit {
     }
     const scopes = this.hasScope('All') ? ['All'] : [...this.selectedScopes()];
     const homerooms = scopes.includes('Class') ? [...this.selectedHomerooms()] : [];
-    const schoolLevels = scopes.includes('SchoolLevel') ? [...this.selectedSchoolLevels()] : [];
+    const schoolLevels = scopes.includes('SchoolLevel') || scopes.includes('DepartmentDeputy') ? [...this.selectedSchoolLevels()] : [];
     const gradeLevels = scopes.includes('Grade') ? [...this.selectedGradeLevels()] : [];
     this.saving.set(true);
     this.error.set(null);
-    this.accessService.update(user.userId, scopes, homerooms, schoolLevels, gradeLevels).subscribe({
+    this.accessService.update(user.userId, scopes, homerooms, schoolLevels, gradeLevels, [...this.selectedSubjects()]).subscribe({
       next: (updated) => {
         this.users.update((users) => users.map((item) => item.userId === updated.userId ? updated : item));
         this.selectUser(updated);

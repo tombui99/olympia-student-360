@@ -117,8 +117,14 @@ export const routes: Routes = [
         canActivate: [scopeGuard],
       },
       {
+        path: 'subject-gradebooks',
+        loadComponent: () => import('./reports/subject-gradebooks.component').then((m) => m.SubjectGradebooksComponent),
+        canActivate: [scopeGuard],
+        data: { access: 'academic' },
+      },
+      {
         path: 'bus-attendance',
-        loadComponent: () => import('./module-records/module-records.component').then((m) => m.ModuleRecordsComponent),
+        loadComponent: () => import('./module-records/bus-attendance-page.component').then((m) => m.BusAttendancePageComponent),
         data: { moduleId: 'student-bus-attendance', access: 'bus' },
         canActivate: [scopeGuard],
       },
@@ -138,7 +144,7 @@ export const routes: Routes = [
         path: 'career-guidance',
         loadComponent: () => import('./career-guidance/career-guidance.component').then((m) => m.CareerGuidanceComponent),
         canActivate: [scopeGuard],
-        data: { access: 'academic' },
+        data: { access: 'career' },
       },
       {
         path: 'students/:studentId',

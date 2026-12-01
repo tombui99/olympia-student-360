@@ -1,5 +1,8 @@
 # Teacher access
 
+Department head/deputy subject restrictions and the separate UCC capability are documented in
+[the Student 360 review requirements](student360-review-requirements.md#department-permissions-and-ucc-it-04).
+
 Both Account Management and User Access Management support assignments by class, grade or school level.
 Select **Grade / Khối** and one or more grades (1–12) to include students in every class of those grades.
 The server uses each student's SIS grade, falling back to Canvas grade only when the SIS grade is empty.

@@ -109,11 +109,12 @@ export class AuthenticationService {
     return localStorage.getItem(this.usernameKey);
   }
 
-  canAccess(capability: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms'): boolean {
+  canAccess(capability: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career'): boolean {
     if (this.getUserRole() !== 'Teacher') return true;
     const access = this.accessSignal();
     return {
       academic: access.canAccessAcademic,
+      career: access.canAccessCareerGuidance ?? access.hasAll,
       health: access.canAccessHealth,
       bus: access.canAccessBus,
       workspace: access.canAccessWorkspace,

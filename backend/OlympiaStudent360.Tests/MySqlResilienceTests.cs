@@ -1087,7 +1087,10 @@ public sealed partial class MySqlResilienceTests
             DbCommand command, CommandEventData eventData, InterceptionResult<DbDataReader> result,
             CancellationToken cancellationToken = default)
         {
-            if (command.CommandText.Contains("FROM `CanvasCourses` AS") && command.CommandText.Contains("WHERE"))
+            // Target the per-course SingleOrDefault lookup, rather than the report publisher's
+            // unrestricted course catalog (which also has an authorization WHERE predicate).
+            if (command.CommandText.Contains("FROM `CanvasCourses` AS") &&
+                command.CommandText.Contains("WHERE") && command.CommandText.Contains("LIMIT 2"))
             {
                 ContextIds.Add(eventData.Context!.ContextId.InstanceId);
                 // Let the first course commit before failing the next one. A retry must

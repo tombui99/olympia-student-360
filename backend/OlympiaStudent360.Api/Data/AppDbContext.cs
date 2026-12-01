@@ -6,7 +6,7 @@ using OlympiaStudent360.Api.Core.Services;
 
 namespace OlympiaStudent360.Api.Data;
 
-public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionKeyContext
+public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionKeyContext
 {
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
     {
@@ -86,6 +86,7 @@ public class AppDbContext : IdentityDbContext<ApplicationUser>, IDataProtectionK
     {
         base.OnModelCreating(modelBuilder);
         SisModelConfiguration.Configure(modelBuilder);
+        ConfigureStudent360Review(modelBuilder);
         modelBuilder.Entity<ImportedReportChange>().Property(x => x.Areas).HasDefaultValue(ReportArea.All);
 
         modelBuilder.Entity<StudentTranscriptRecord>(record =>

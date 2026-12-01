@@ -765,7 +765,8 @@ public class StudentsController : ControllerBase
         var commendationSince = now.AddDays(-settings.CommendationWindowDays);
         var canvasPeriod = await _canvasReportingPeriods.ResolveAsync(
             hasYearFilter ? academicYear : null, term);
-        decimal? canvasAverage = access.CanAccessAcademic
+        var usesSisMarks = (student.GradeLevel ?? student.CanvasGradeLevel)?.Trim() is "1" or "2" or "3" or "4";
+        decimal? canvasAverage = access.CanAccessAcademic && !usesSisMarks
             ? (await CanvasAverages([student.Id], canvasPeriod)).GetValueOrDefault(student.Id)
             : null;
         var risk = StudentClassificationService.ClassifyRisk(
@@ -882,7 +883,7 @@ public class StudentsController : ControllerBase
                 .OrderByDescending(visit => visit.ExamTime)
                 .Select(ToHealthVisitDto)
                 .ToList(),
-            Canvas = access.CanAccessAcademic
+            Canvas = access.CanAccessAcademic && !usesSisMarks
                 ? await BuildCanvasSummary(student.Id, hasYearFilter ? academicYear : null, term)
                 : new StudentCanvasDto()
         };

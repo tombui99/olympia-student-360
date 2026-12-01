@@ -2311,6 +2311,48 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("ImportedReportChanges");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.MasterClass", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("GradeLevel")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("varchar(2)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("MasterClasses");
+                });
+
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.MasterClassCourse", b =>
+                {
+                    b.Property<int>("MasterClassId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CanvasCourseId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("MasterClassId", "CanvasCourseId");
+
+                    b.HasIndex("CanvasCourseId");
+
+                    b.ToTable("MasterClassCourses");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.SISStudentParent", b =>
                 {
                     b.Property<int>("Id")
@@ -2556,10 +2598,16 @@ namespace OlympiaStudent360.Api.Migrations
                         .HasColumnType("varchar(100)")
                         .UseCollation("utf8mb4_bin");
 
+                    b.Property<string>("SubjectId")
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime(6)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("Endpoint", "SubjectId");
 
                     b.HasIndex("SourceKey", "StudentUserId");
 
@@ -2948,6 +2996,55 @@ namespace OlympiaStudent360.Api.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("StudentClassificationSettings");
+                });
+
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.StudentHealthSurvey", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Recommendations")
+                        .HasMaxLength(5000)
+                        .HasColumnType("varchar(5000)");
+
+                    b.Property<string>("RecordedByName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("RecordedByUserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<string>("Results")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("varchar(10000)");
+
+                    b.Property<int>("StudentProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SurveyDate")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StudentProfileId", "SurveyDate");
+
+                    b.ToTable("StudentHealthSurveys");
                 });
 
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.StudentHealthVisit", b =>
@@ -3736,6 +3833,36 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("TeacherSchoolLevelAccesses");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.TeacherSubjectAccess", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("SubjectKey")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("varchar(120)");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "SubjectKey")
+                        .IsUnique();
+
+                    b.ToTable("TeacherSubjectAccesses");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.WorkspacePreference", b =>
                 {
                     b.Property<int>("Id")
@@ -4101,6 +4228,26 @@ namespace OlympiaStudent360.Api.Migrations
                     b.Navigation("Student");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.MasterClassCourse", b =>
+                {
+                    b.HasOne("OlympiaStudent360.Api.Core.Entities.CanvasCourse", "Course")
+                        .WithMany()
+                        .HasForeignKey("CanvasCourseId")
+                        .HasPrincipalKey("CanvasCourseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("OlympiaStudent360.Api.Core.Entities.MasterClass", "MasterClass")
+                        .WithMany("Courses")
+                        .HasForeignKey("MasterClassId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Course");
+
+                    b.Navigation("MasterClass");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.SISStudentParent", b =>
                 {
                     b.HasOne("OlympiaStudent360.Api.Core.Entities.StudentProfile", "Student")
@@ -4151,6 +4298,17 @@ namespace OlympiaStudent360.Api.Migrations
                 {
                     b.HasOne("OlympiaStudent360.Api.Core.Entities.StudentProfile", "Student")
                         .WithMany("CareerGuidanceRecords")
+                        .HasForeignKey("StudentProfileId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Student");
+                });
+
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.StudentHealthSurvey", b =>
+                {
+                    b.HasOne("OlympiaStudent360.Api.Core.Entities.StudentProfile", "Student")
+                        .WithMany()
                         .HasForeignKey("StudentProfileId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -4299,6 +4457,17 @@ namespace OlympiaStudent360.Api.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.TeacherSubjectAccess", b =>
+                {
+                    b.HasOne("OlympiaStudent360.Api.Core.Entities.ApplicationUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.WorkspacePreference", b =>
                 {
                     b.HasOne("OlympiaStudent360.Api.Core.Entities.CustomReport", "CustomReport")
@@ -4368,6 +4537,11 @@ namespace OlympiaStudent360.Api.Migrations
                     b.Navigation("MentalHealthRecords");
 
                     b.Navigation("Projects");
+                });
+
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.MasterClass", b =>
+                {
+                    b.Navigation("Courses");
                 });
 
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.SISStudentParent", b =>

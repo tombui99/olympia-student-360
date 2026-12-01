@@ -29,7 +29,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
         [FromQuery] string? term = null,
         [FromQuery] int? studentId = null)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
 
         var query = ApplyFilters(VisibleRecords(), search, recordType, status, academicYear, term, studentId);
         return Ok(await ToPage(query, page, pageSize));
@@ -46,7 +46,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
         [FromQuery] string? academicYear = null,
         [FromQuery] string? term = null)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
         if (!await VisibleStudents().AnyAsync(student => student.Id == studentId)) return NotFound();
 
         var query = ApplyFilters(VisibleRecords(), search, recordType, status, academicYear, term, studentId);
@@ -56,7 +56,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
     [HttpGet("{id:int}")]
     public async Task<ActionResult<StudentCareerGuidanceRecordDto>> Get(int id)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
         var record = await VisibleRecords().FirstOrDefaultAsync(item => item.Id == id);
         return record == null ? NotFound() : Ok(ToDto(record));
     }
@@ -65,7 +65,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
     [Authorize(Roles = "Admin,SchoolAdministration,Principal,Teacher")]
     public async Task<ActionResult<StudentCareerGuidanceRecordDto>> Create(SaveStudentCareerGuidanceRecordDto model)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
         var student = await VisibleStudents().FirstOrDefaultAsync(item => item.Id == model.StudentId);
         if (student == null)
             return BadRequest(new { Message = "The selected student is invalid or not visible to your account." });
@@ -92,7 +92,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
     public async Task<ActionResult<StudentCareerGuidanceRecordDto>> Update(
         int id, SaveStudentCareerGuidanceRecordDto model)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
         var record = await EditableRecords().Include(item => item.Student)
             .FirstOrDefaultAsync(item => item.Id == id);
         if (record == null) return NotFound();
@@ -119,7 +119,7 @@ public sealed class StudentCareerGuidanceController(AppDbContext context, UserAc
     [Authorize(Roles = "Admin,SchoolAdministration,Principal,Teacher")]
     public async Task<IActionResult> Delete(int id)
     {
-        if (!userAccess.Current.CanAccessAcademic) return Forbid();
+        if (!userAccess.Current.CanAccessCareerGuidance) return Forbid();
         var record = await EditableRecords().FirstOrDefaultAsync(item => item.Id == id);
         if (record == null) return NotFound();
         context.StudentCareerGuidanceRecords.Remove(record);
