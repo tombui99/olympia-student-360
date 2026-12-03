@@ -22,7 +22,7 @@ public sealed class ErpMealReportAggregateService(AppDbContext db)
         var detailMissing = previous is not null && await db.ErpMealDailyAggregates.AsNoTracking().AnyAsync(cancellationToken) &&
             !await db.ErpMealReportDetails.AsNoTracking().AnyAsync(cancellationToken);
         var plan = await ReportRefreshPlan.LoadAsync(db, previous?.LastStudentChangeId ?? 0,
-            force || detailMissing || previous is null || previous.SchemaVersion < ReportRefreshPlan.SchemaVersion || lastRunId > previous.LastSyncRunId,
+            force || detailMissing || previous is null || previous.SchemaVersion < ReportRefreshPlan.MealSchemaVersion || lastRunId > previous.LastSyncRunId,
             false, cancellationToken);
         if (!plan.Has(ReportArea.Meals))
         {
@@ -149,7 +149,7 @@ public sealed class ErpMealReportAggregateService(AppDbContext db)
         db.ErpMealReportBuilds.Add(new ErpMealReportBuild
         {
             LastSyncRunId = lastRunId,
-            SchemaVersion = ReportRefreshPlan.SchemaVersion,
+            SchemaVersion = ReportRefreshPlan.MealSchemaVersion,
             LastStudentChangeId = plan.LastChangeId,
             CompletedAtUtc = DateTime.UtcNow
         });

@@ -34,7 +34,7 @@ public sealed class ErpMealReportAggregateWorker(
                             var detailMissing = build is not null &&
                                 await db.ErpMealDailyAggregates.AsNoTracking().AnyAsync(stoppingToken) &&
                                 !await db.ErpMealReportDetails.AsNoTracking().AnyAsync(stoppingToken);
-                            if (build is null || build.SchemaVersion < ReportRefreshPlan.SchemaVersion || lastRun > build.LastSyncRunId ||
+                            if (build is null || build.SchemaVersion < ReportRefreshPlan.MealSchemaVersion || lastRun > build.LastSyncRunId ||
                                 lastStudentChange > build.LastStudentChangeId ||
                                 detailMissing)
                             {

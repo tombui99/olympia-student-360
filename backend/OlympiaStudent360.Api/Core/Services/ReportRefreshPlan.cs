@@ -7,11 +7,13 @@ namespace OlympiaStudent360.Api.Core.Services;
 
 internal sealed class ReportRefreshPlan
 {
-    public const int SchemaVersion = 1;
+    public const int ImportedSchemaVersion = 2;
+    public const int MealSchemaVersion = 1;
     public static readonly (ReportArea Area, string Source)[] Sources =
     [
         (ReportArea.Behaviours, "student-behaviours"), (ReportArea.Projects, "student-projects"),
         (ReportArea.MentalHealth, "student-mental-health"), (ReportArea.Bus, "student-bus-attendance"),
+        (ReportArea.Bus, "sis-bus-attendance"),
         (ReportArea.Health, "student-health-visits")
     ];
     private ReportArea all;

@@ -16,7 +16,7 @@ public sealed class SisEtlOptions
     public int RequestIntervalMilliseconds { get; init; } = 1100;
     public IReadOnlyList<string> SchoolIds { get; init; } = [];
     public IReadOnlyList<string> SchoolYearIds { get; init; } = [];
-    internal const string DefaultResources = "schools,students,health/visits,gradebooks";
+    internal const string DefaultResources = "schools,students,health/visits,gradebooks,bus/attendances";
     public IReadOnlyList<string> Resources { get; init; } =
         DefaultResources.Split(',');
     public DateOnly? FromDate { get; init; }

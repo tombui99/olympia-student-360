@@ -17,8 +17,10 @@ const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth(
       <header class="p-5"><h3 class="text-xl font-semibold text-[#32124f]">{{ l('Nhật ký xe bus · SIS', 'Bus trip log · SIS') }}</h3>
         <p class="mt-2 text-sm text-[#6f6877]">{{ l('Nhật ký lên, xuống xe và ghi chú giám sát viên từ SchoolOnline.', 'Boarding, alighting and monitor notes from SchoolOnline.') }}</p></header>
       <form class="flex flex-wrap items-end gap-3 border-y bg-[#faf7fc] p-5" (ngSubmit)="load(1)">
-        <label class="grid gap-1 text-sm">{{ l('Từ ngày', 'From') }}<input class="rounded-md border bg-white p-2" type="date" name="from" [(ngModel)]="from" required /></label>
-        <label class="grid gap-1 text-sm">{{ l('Đến ngày', 'To') }}<input class="rounded-md border bg-white p-2" type="date" name="to" [(ngModel)]="to" required /></label>
+        @if (!dateRange()) {
+          <label class="grid gap-1 text-sm">{{ l('Từ ngày', 'From') }}<input class="rounded-md border bg-white p-2" type="date" name="from" [(ngModel)]="from" required /></label>
+          <label class="grid gap-1 text-sm">{{ l('Đến ngày', 'To') }}<input class="rounded-md border bg-white p-2" type="date" name="to" [(ngModel)]="to" required /></label>
+        } @else { <p class="py-2 text-sm text-[#6f6877]">{{ from }} – {{ to }}</p> }
         @if (!studentId()) { <label class="grid gap-1 text-sm">{{ l('Học sinh / lớp', 'Student / class') }}<input class="rounded-md border bg-white p-2" name="search" [(ngModel)]="search" maxlength="100" /></label> }
         <button class="rounded-md bg-[#32124f] px-4 py-2 text-sm text-white disabled:opacity-50" [disabled]="loading()">{{ l('Xem nhật ký', 'View log') }}</button>
       </form>
@@ -47,11 +49,17 @@ const localDate = (date: Date) => `${date.getFullYear()}-${String(date.getMonth(
 })
 export class SisBusLogComponent {
   readonly studentId = input<number | null>(null);
+  readonly dateRange = input<{ from: string; to: string } | null>(null);
   private readonly http = inject(HttpClient); private readonly base = inject(BASE_PATH); private readonly language = inject(LanguageService);
   readonly data = signal<Page | null>(null); readonly loading = signal(false); readonly error = signal('');
   from = localDate(new Date(Date.now() - 30*86400000)); to = localDate(new Date()); search = '';
   private generation = 0;
-  constructor() { effect(() => { this.studentId(); this.data.set(null); this.load(1); }); }
+  constructor() { effect(() => {
+    this.studentId();
+    const range = this.dateRange();
+    if (range) { this.from = range.from; this.to = range.to; }
+    this.data.set(null); this.load(1);
+  }); }
   l(vi: string, en: string): string { return this.language.language() === 'vi' ? vi : en; }
   headings(): string[] { return [this.l('Ngày', 'Date'), this.l('Học sinh', 'Student'), this.l('Chiều', 'Direction'), this.l('Tuyến', 'Route'), this.l('Giờ dự kiến', 'Expected time'), this.l('Lên xe', 'Boarded'), this.l('Xuống xe', 'Alighted'), this.l('Giám sát viên', 'Monitor'), this.l('Ghi chú', 'Notes')]; }
   trips(log: Log): { direction: string; value: Trip }[] {

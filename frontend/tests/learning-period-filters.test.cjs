@@ -37,6 +37,7 @@ const { BehaviourReportComponent } = require('../src/app/reports/behaviour-repor
 const { HealthReportComponent } = require('../src/app/reports/health-report.component.ts');
 const { SupplementalReportComponent } = require('../src/app/reports/supplemental-report.component.ts');
 const { ErpMealReportComponent } = require('../src/app/reports/erp-meal-report.component.ts');
+const { BusReportComponent } = require('../src/app/reports/bus-report.component.ts');
 const { ErpMealReportsService } = require('../src/app/reports/erp-meal-reports.service.ts');
 const { BASE_PATH } = require('../src/app/api/variables.ts');
 
@@ -365,10 +366,50 @@ test('learning diligence restores activity filters after loading its year and se
       assert.equal(component.supportsActivityPeriod(), !['support-classes', 'school-current-course-score'].includes(report));
       if (component.supportsActivityPeriod()) eligible.push(report);
     }
-    assert.equal(eligible.length, 29);
+    assert.equal(eligible.length, 31);
     assert.ok(component.periodLabel().includes('2027–2028'));
   } finally { component.ngOnDestroy(); injector.destroy(); }
 });
+
+for (const dimension of ['route', 'direction']) {
+  test(`SIS bus ${dimension}: period bounds scope the summary, trip log and Excel export`, async () => {
+    const requests = [];
+    let exported;
+    const injector = createEnvironmentInjector([
+      { provide: HttpClient, useValue: { get: (url, { params }) => {
+        requests.push({ url, params });
+        return of({ totalTrips: 2, distinctStudents: 1, pickUps: 1, dropOffs: 1, sourceAvailable: true,
+          distribution: [{ label: dimension === 'route' ? 'Route 1' : 'pick_up', code: 'B01', trips: 2, students: 1 }] });
+      } } },
+      { provide: BASE_PATH, useValue: 'http://test' },
+      { provide: LanguageService, useValue: { t: key => key, language: () => 'en' } },
+      { provide: ToastService, useValue: { error: message => assert.fail(message) } },
+      { provide: ReportExcelExportService, useValue: { download: async definition => { exported = definition; } } },
+    ]);
+    try {
+      const component = runInInjectionContext(injector, () => new BusReportComponent());
+      component.dimension = dimension;
+      component.academicYear = '2026-2027';
+      component.term = 'hk1';
+      component.activityPeriod = { month: 11, weekStart: '2026-10-26' };
+      component.ngOnChanges();
+      assert.equal(requests.at(-1).url, 'http://test/api/sis-bus-attendance/summary');
+      assert.equal(requests.at(-1).params.get('dimension'), dimension);
+      assert.equal(requests.at(-1).params.get('from'), '2026-11-01');
+      assert.equal(requests.at(-1).params.get('to'), '2026-11-01');
+      assert.deepEqual(component.range(), { from: '2026-11-01', to: '2026-11-01' });
+      await component.exportExcel();
+      assert.equal(exported.rows[0].displayLabel, dimension === 'route' ? 'B01 · Route 1' : 'Pick-up');
+      assert.equal(exported.rows[0].trips, 2);
+      assert.ok(exported.filters.some(([label, value]) => label === 'Source' && value === 'SchoolOnline SIS'));
+      component.activityPeriod = { month: 2, weekStart: null };
+      component.ngOnChanges();
+      assert.equal(component.summary().totalTrips, 0);
+      assert.equal(component.range(), null);
+      assert.equal(requests.length, 1);
+    } finally { injector.destroy(); }
+  });
+}
 
 for (const reportKey of ['missing-frequency', 'homework-achievement', 'reading-completion', 'grading-coverage']) {
   test(`${reportKey}: month/week survive URL restoration, pagination and applied-result export, and reset clears them`, async () => {

@@ -15,6 +15,7 @@ internal sealed class SisProjectionBatch(AppDbContext db)
     public List<StudentHealthVisit> Visits { get; private set; } = [];
     public HashSet<StudentHealthVisit> ChangedVisits { get; } = [];
     public bool HealthReportsChanged { get; set; }
+    public bool BusReportsChanged { get; set; }
 
     public static async Task<SisProjectionBatch> LoadAsync(AppDbContext db, string source, string endpoint,
         IReadOnlyList<JsonElement> records, bool projectStudents, CancellationToken ct)
@@ -54,6 +55,7 @@ internal sealed class SisProjectionBatch(AppDbContext db)
         await FlushModifiedAsync<StudentProfile>(ct);
         await FlushModifiedAsync<SISStudentParent>(ct);
         if (HealthReportsChanged) ReportChangeTracking.Add(db, ReportArea.Health);
+        if (BusReportsChanged) ReportChangeTracking.Add(db, ReportArea.Bus);
         var changes = db.ChangeTracker.Entries<ImportedReportChange>().Where(x => x.State == EntityState.Added).ToArray();
         foreach (var entry in changes) entry.State = EntityState.Detached;
         // EF allocates IDs and fixes up new student/parent relationships. Existing rows were accepted above.

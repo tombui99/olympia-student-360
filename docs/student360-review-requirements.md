@@ -67,11 +67,12 @@ Both directions display the source route, free-text expected boarding/alighting 
 Actual timestamps display in Vietnam time. Ordinary trips do not create manual violations or
 change the existing risk rules. Date range and student/class search apply before pagination.
 
-After confirming that the integration client has `bus.read`, add `bus/attendances` to
-`SIS_RESOURCES` alongside `schools,students,health/visits,gradebooks`. Bus ingestion is opt-in:
-the existing defaults are preserved so a missing bus permission cannot stop all SIS imports.
-The existing SIS daily window/cursor/watermark pipeline imports it. No live SIS import or
-credential/permission change is performed as part of these local code changes.
+Bus ingestion is enabled by default alongside `schools,students,health/visits,gradebooks` and requires
+`bus.read`. Existing `SIS_RESOURCES` overrides must include `bus/attendances`. The existing SIS daily
+window/cursor/watermark pipeline backfills a newly enabled feed from the school year's start.
+The Reports page includes SIS trip counts and distinct students by route and direction, using persisted
+bus measures with the shared period filters and access rules. Manual exceptions retain their separate
+safety report and risk semantics. No credential or permission change is needed when `bus.read` is already granted.
 
 ## Primary profiles and health surveys (IT-06, YT-01)
 

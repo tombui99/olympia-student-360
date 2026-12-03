@@ -29,6 +29,7 @@ import { LearningReportKey } from './learning-reports.service';
 import { LeadershipReportComponent } from './leadership-report.component';
 import { ScoreReportComponent, ScoreReportMenuKey } from './score-report.component';
 import { ErpMealReportComponent } from './erp-meal-report.component';
+import { BusReportComponent } from './bus-report.component';
 import { ReportExcelExportService, ReportExportLimitError } from './report-excel-export.service';
 import { ReportExportButtonComponent } from './report-export-button.component';
 import { ActivityPeriodFilterComponent } from './activity-period-filter.component';
@@ -53,7 +54,9 @@ type StaticReportId =
   | 'meal-coffee-frequency'
   | 'learning-projects'
   | 'student-activities'
-  | 'bus-safety';
+  | 'bus-safety'
+  | 'bus-routes'
+  | 'bus-directions';
 type ReportStatus = 'green' | 'amber' | 'red';
 type ClassDrilldownKind = 'students' | 'support';
 type CohortView = 'grade' | 'class';
@@ -119,7 +122,7 @@ interface ClassDrilldownPage {
 
 @Component({
   selector: 'app-static-reports',
-  imports: [FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent],
+  imports: [FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, BusReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent],
   template: `
     <section class="print-region space-y-6">
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -400,6 +403,8 @@ interface ClassDrilldownPage {
               @case ('meal-ordered-not-eaten') { <app-erp-meal-report report="ordered-not-eaten" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('meal-no-order') { <app-erp-meal-report report="no-order" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('meal-coffee-frequency') { <app-erp-meal-report report="coffee-frequency" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('bus-routes') { <app-bus-report dimension="route" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('bus-directions') { <app-bus-report dimension="direction" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @default {
                 @if (activeSupplementalReport(); as report) {
                   <app-supplemental-report
@@ -1014,7 +1019,9 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
       ],
     },
     {
-      id: 'bus', titleKey: 'reports.group.bus', shortLabel: 'XB', awaitingData: true, items: [
+      id: 'bus', titleKey: 'reports.group.bus', shortLabel: 'XB', items: [
+        { id: 'bus-routes', titleKey: 'reports.bus.routes.title', descriptionKey: 'reports.bus.routes.description' },
+        { id: 'bus-directions', titleKey: 'reports.bus.directions.title', descriptionKey: 'reports.bus.directions.description' },
         this.supplementalMenuItem('bus-safety', 'busSafety', {
           moduleId: 'student-bus-attendance', dimension: 'field', dimensionField: 'violation_type',
           primaryField: 'violation_type', secondaryField: 'route_name', dateField: 'attendance_date', attentionMode: 'bus',

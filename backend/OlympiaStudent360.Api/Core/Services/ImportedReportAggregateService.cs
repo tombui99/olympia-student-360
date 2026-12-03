@@ -3,6 +3,7 @@ using System.Text.Json;
 using OlympiaStudent360.Api.Core.DTOs;
 using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Data;
+using OlympiaStudent360.Api.SisSync;
 
 namespace OlympiaStudent360.Api.Core.Services;
 
@@ -19,7 +20,7 @@ public sealed class ImportedReportAggregateService(AppDbContext db, CanvasReport
     {
         var previous = await db.ImportedReportBuilds.AsNoTracking().OrderByDescending(x => x.Id).FirstOrDefaultAsync(cancellationToken);
         var plan = await ReportRefreshPlan.LoadAsync(db, previous?.LastChangeId ?? 0,
-            force || previous is null || previous.SchemaVersion < ReportRefreshPlan.SchemaVersion,
+            force || previous is null || previous.SchemaVersion < ReportRefreshPlan.ImportedSchemaVersion,
             previous is not null && previous.CompletedAtUtc.Date < DateTime.UtcNow.Date, cancellationToken);
         if (!plan.Has(ReportArea.Imported | ReportArea.Risk) && previous?.LastChangeId == plan.LastChangeId) return 0;
         var rows = new Dictionary<AggregateKey, ImportedReportAggregate>();
@@ -123,6 +124,33 @@ public sealed class ImportedReportAggregateService(AppDbContext db, CanvasReport
                     });
             }
 
+        if (plan.Has(ReportArea.Bus))
+        {
+            var students = plan.Filter(db.StudentProfiles.AsNoTracking(), ReportArea.Bus, student => (int?)student.Id);
+            var trips = from record in db.SisWarehouseRecords.AsNoTracking()
+                join student in students on record.StudentUserId equals student.SchoolOnlineUserId
+                where record.Endpoint == "bus/attendances" && !record.IsDeleted && record.RecordDate != null
+                select new { record.PayloadJson, record.RecordDate, Student = student };
+            await foreach (var item in trips.AsAsyncEnumerable().WithCancellation(cancellationToken))
+            {
+                using var document = JsonDocument.Parse(item.PayloadJson);
+                foreach (var direction in new[] { "pick_up", "drop_off" })
+                {
+                    var trip = SisJson.Child(document.RootElement, direction);
+                    if (trip.ValueKind != JsonValueKind.Object) continue;
+                    var route = SisJson.Child(trip, "route");
+                    Add(rows, Base("sis-bus-attendance", item.Student, item.RecordDate!.Value,
+                        null, null, null, null, null) with
+                    {
+                        Type = Clean(SisJson.Text(route, "name", 255)),
+                        Category = Clean(SisJson.Text(route, "code", 255)),
+                        Status = direction,
+                        EnteredBy = "SchoolOnline SIS"
+                    });
+                }
+            }
+        }
+
         if (plan.Has(ReportArea.Health))
             await foreach (var item in plan.Filter(db.StudentHealthVisits.AsNoTracking(), ReportArea.Health, x => x.StudentProfileId)
                 .Include(item => item.Student).Include(item => item.ImportHistory)
@@ -181,7 +209,7 @@ public sealed class ImportedReportAggregateService(AppDbContext db, CanvasReport
         await db.ImportedReportBuilds.ExecuteDeleteAsync(cancellationToken);
         db.ImportedReportBuilds.Add(new ImportedReportBuild
         {
-            SchemaVersion = ReportRefreshPlan.SchemaVersion,
+            SchemaVersion = ReportRefreshPlan.ImportedSchemaVersion,
             LastChangeId = plan.LastChangeId,
             CompletedAtUtc = DateTime.UtcNow
         });

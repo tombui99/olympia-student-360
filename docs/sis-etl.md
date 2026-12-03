@@ -91,16 +91,16 @@ so current class memberships do not accumulate departed members. Attendance keys
 all other endpoint keys use `id`, following the vendor contract. IDs stay strings, including IDs larger
 than JavaScript's safe integer range. Unknown fields and enum values remain in JSON.
 
-Default resources are `schools,students,health/visits,gradebooks`. They supply the current roster,
-student/parent contacts, health visits and primary transcripts. Employees, classes, and courses are no longer
+Default resources are `schools,students,health/visits,gradebooks,bus/attendances`. They supply the current roster,
+student/parent contacts, health visits, primary transcripts and daily bus logs. Employees, classes, and courses are no longer
 fetched by default because the application has no SIS read models for those feeds. Previously fetched
 raw documents are retained as warehouse history and are not consumed by the application. All 15
 adapters remain available for explicit future use through `SIS_RESOURCES`, using path names without
 `/api/v1/`, e.g. `bus/attendances`. Health visits require `health-visits.read` and gradebooks
 require `gradebooks.read`.
-Bus logs require `bus.read`; after confirming that permission, add `bus/attendances` to
-`SIS_RESOURCES` to populate the Bus management and student Transport views. This feed is opt-in
-so a client without bus permission can continue importing the existing resources.
+Bus logs require `bus.read` and populate Bus management, student Transport views and the SIS bus trip
+reports on `/reports`. Add `bus/attendances` to any existing `SIS_RESOURCES` override; overrides replace
+the defaults. A client without bus permission can explicitly select the other feeds while the vendor grants access.
 A configured resource without its token scope fails the job; no feed is silently skipped.
 `schools` and `students` are mandatory.
 
@@ -126,6 +126,16 @@ health profiles/examinations and timetables remains available for future read mo
 documents now feed the read-only SIS trip-log view described in
 [the review requirements](student360-review-requirements.md#sis-bus-logs-it-05). They do **not** write into
 bus exceptions or behaviour records, which have different semantics.
+
+Bus reports use persisted daily measures in `ImportedReportAggregates` with source `sis-bus-attendance`.
+Each non-null `pick_up` or `drop_off` object counts as one trip; missing timestamps do not imply a
+violation or a completed journey. Reports group trips and distinct linked students by route or direction,
+apply the shared academic year/term/month/week range and student access, and offer summary Excel exports.
+Bus document changes queue only the bus report area, in the same transaction as the warehouse upsert.
+Corrections, removed directions and source deletions replace the corresponding measures on refresh.
+Linking an existing profile to its SchoolOnline ID also refreshes its measures. Manual exceptions remain
+in their existing report and continue to be the only bus input to risk classification.
+The report schema version rebuilds existing warehouses once after deployment; no table migration is needed.
 
 ## Primary transcripts from gradebooks
 
@@ -288,21 +298,23 @@ Optional production repository/environment variables:
 | `SIS_BASE_URL` | `https://data-sync-api.schoolonline.edu.vn` |
 | `SIS_SCHOOL_IDS` | Empty = all accessible schools |
 | `SIS_SCHOOL_YEAR_IDS` | Empty = discover current year(s) from `/schools` |
-| `SIS_RESOURCES` | `schools,students,health/visits,gradebooks` |
+| `SIS_RESOURCES` | `schools,students,health/visits,gradebooks,bus/attendances` |
 | `SIS_LOOKBACK_DAYS` | `31` |
 | `SIS_TIMETABLE_FUTURE_DAYS` | `14` |
 | `SIS_REQUEST_INTERVAL_MS` | `1100` |
 | `SIS_RUNNER_LABEL` | `ubuntu-latest` |
 
 After the code is published with the user's Git approval, wait for the backend deployment and migrations
-to finish. Confirm the production client has `gradebooks.read` and add `gradebooks` to any existing
-`SIS_RESOURCES` override. Run `check-access` to verify the credentials and configured scopes without
+to finish. Confirm the production client has `gradebooks.read` and `bus.read` and add `gradebooks` and
+`bus/attendances` to any existing `SIS_RESOURCES` override. Run `check-access` to verify the credentials and configured scopes without
 database writes. Then run `full` to fetch the current production data directly from SIS. Inspect the run
 history, student linkage and sample primary transcripts against SchoolOnline before relying on the page.
 For earlier years, run `full` with the optional `school_year_ids` input set to the relevant IDs from
 `/schools`. Historical imports leave the current roster intact. The schedule continues to sync the
 configured years (current by default); rerun a historical backfill if an earlier year's marks are corrected.
-Successful CLI runs print aggregate active-student and linked/unlinked health-visit counts without personal data.
+Successful CLI runs print aggregate active-student and linked/unlinked health-visit and bus-log counts without personal data.
+For a newly enabled bus feed, `incremental` automatically backfills from the selected school year's start
+through today in calendar-month windows before subsequent runs use the configured lookback and watermarks.
 Production creates its own watermarks and is independent of the isolated local validation database. Migrations run automatically using
 the same mechanism as Canvas; the SIS schema and ownership cleanup are included in interrupted-DDL recovery. No production import is required merely to review this change.
 

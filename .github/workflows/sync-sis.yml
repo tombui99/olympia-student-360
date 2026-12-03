@@ -48,7 +48,7 @@ jobs:
       Sis__ClientSecret: ${{ secrets.SIS_CLIENT_SECRET }}
       Sis__SchoolIds: ${{ vars.SIS_SCHOOL_IDS }}
       Sis__SchoolYearIds: ${{ inputs.school_year_ids || vars.SIS_SCHOOL_YEAR_IDS }}
-      Sis__Resources: ${{ vars.SIS_RESOURCES || 'schools,students,health/visits,gradebooks' }}
+      Sis__Resources: ${{ vars.SIS_RESOURCES || 'schools,students,health/visits,gradebooks,bus/attendances' }}
       Sis__LookbackDays: ${{ vars.SIS_LOOKBACK_DAYS || '31' }}
       Sis__TimetableFutureDays: ${{ vars.SIS_TIMETABLE_FUTURE_DAYS || '14' }}
       Sis__RequestIntervalMilliseconds: ${{ vars.SIS_REQUEST_INTERVAL_MS || '1100' }}

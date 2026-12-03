@@ -529,6 +529,10 @@ Excel/manual visits and legacy SIS dashboard observations are archived outside l
 SIS jobs batch database writes and coordinate with report publishers; after ingestion, the runner
 refreshes dependent report views. Use workflow mode `reports-only` to recover a failed report refresh
 without replaying committed SIS data.
+SIS bus attendance is included by default and requires `bus.read`. Add `bus/attendances` to any explicit
+`SIS_RESOURCES` override. Its first sync backfills the selected school year; Bus management and student
+Transport read these logs, while `/reports` summarises trips by route and direction. Bus trip logs remain
+separate from manually recorded safety exceptions and do not create risk violations.
 Health changes refresh health reports only; student dimension changes refresh the affected students'
 summaries. Parent contacts and import timestamps do not invalidate reports. Shared change markers
 remain until both report consumers acknowledge them. The dashboard shows separate SIS and Canvas

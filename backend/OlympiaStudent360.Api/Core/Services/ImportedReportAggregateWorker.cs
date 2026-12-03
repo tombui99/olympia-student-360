@@ -41,7 +41,7 @@ public sealed class ImportedReportAggregateWorker(
                             // Continuous imports may never have a 30-second quiet period. Keep
                             // reports boundedly fresh; a later pass catches writes made mid-build.
                             var maxWaitReached = build is not null && build.CompletedAtUtc <= now.AddMinutes(-5);
-                            if (build is null || build.SchemaVersion < ReportRefreshPlan.SchemaVersion || changed && (quiet || maxWaitReached) ||
+                            if (build is null || build.SchemaVersion < ReportRefreshPlan.ImportedSchemaVersion || changed && (quiet || maxWaitReached) ||
                                 build.CompletedAtUtc.Date < now.Date)
                             {
                                 var count = await scope.ServiceProvider

@@ -9,7 +9,7 @@ namespace OlympiaStudent360.Api.Core.Services;
 internal static class ReportChangeTracking
 {
     private static readonly string[] ImportedStudentFields =
-        ["FullName", "SISUserId", "GradeLevel", "CanvasGradeLevel", "Homeroom", "Campus", "EducationLevel", "Program"];
+        ["FullName", "SISUserId", "SchoolOnlineUserId", "GradeLevel", "CanvasGradeLevel", "Homeroom", "Campus", "EducationLevel", "Program"];
     private static readonly string[] MealStudentFields = ["FullName", "GradeLevel", "CanvasGradeLevel", "Homeroom"];
     private static readonly string[] HealthFields =
         ["StudentProfileId", "SISUserId", "FullName", "ClassName", "ExamTime", "Diagnosis", "Symptoms",

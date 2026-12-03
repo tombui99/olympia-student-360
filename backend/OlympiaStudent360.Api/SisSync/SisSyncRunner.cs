@@ -147,6 +147,15 @@ public sealed class SisSyncRunner
             Console.WriteLine($"Student 360 current roster: {currentStudents} active students.");
             if (options.Resources.Contains("health/visits"))
                 Console.WriteLine($"SIS health visits: {visitCount} visible, {linkedVisitCount} linked, {visitCount - linkedVisitCount} unlinked.");
+            if (options.Resources.Contains("bus/attendances"))
+            {
+                var buses = db.SisWarehouseRecords.AsNoTracking().Where(row => row.SourceKey == options.SourceKey &&
+                    row.Endpoint == "bus/attendances" && !row.IsDeleted);
+                var busCount = await buses.CountAsync(ct);
+                var linkedBusCount = await buses.CountAsync(row => row.StudentUserId != null && db.StudentProfiles.Any(student =>
+                    student.SchoolOnlineUserId == row.StudentUserId), ct);
+                Console.WriteLine($"SIS bus daily logs: {busCount} visible, {linkedBusCount} linked, {busCount - linkedBusCount} unlinked.");
+            }
         }
         catch (Exception ex)
         {
@@ -328,6 +337,13 @@ public sealed class SisSyncRunner
         row.LastSeenScanId = scan;
         // A replay must not roll back a newer committed source document.
         if (row.SourceUpdatedAtUtc > timestamp.UtcDateTime) return;
+        if (endpoint == "bus/attendances")
+        {
+            // MySQL's JSON column normalizes whitespace and property order on storage.
+            using var previous = row.PayloadJson is null ? null : JsonDocument.Parse(row.PayloadJson);
+            if (previous is null || !JsonElement.DeepEquals(previous.RootElement, record))
+                batch.BusReportsChanged = true;
+        }
         row.SchoolId = school ?? filters.GetValueOrDefault("school_id");
         row.SchoolYearId = year ?? filters.GetValueOrDefault("school_year_id");
         row.StudentUserId = endpoint switch
