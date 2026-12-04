@@ -105,7 +105,7 @@ public sealed partial class MySqlResilienceTests
 
         var http = new DefaultHttpContext();
         http.Items[UserAccessService.HttpContextItemKey] = new UserAccessSnapshot("test", "Teacher",
-            new HashSet<string> { TeacherAccessScopes.Class }, ["5H2"], []);
+            new HashSet<string> { TeacherAccessScopes.Meals, TeacherAccessScopes.Class }, ["5H2"], []);
         var restricted = new ErpMealReportsController(db, new UserAccessService(db, new HttpContextAccessor { HttpContext = http }));
         var scoped = Assert.IsType<ErpMealReportPageDto>(Assert.IsType<OkObjectResult>((await restricted.Summary("coffee-frequency", "student-day")).Result).Value);
         Assert.Empty(scoped.Items);

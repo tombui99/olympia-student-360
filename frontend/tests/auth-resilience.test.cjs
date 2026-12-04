@@ -46,6 +46,27 @@ beforeEach(() => {
   localStorage.setItem('olympia_student_360_token', 'saved-token');
 });
 
+for (const [access, allowed] of [
+  [{ hasAll: false, canAccessAcademic: false, canAccessMeals: true }, true],
+  [{ hasAll: false, canAccessAcademic: true, canAccessMeals: false }, false],
+  [{ hasAll: false, canAccessAcademic: true }, false],
+  [{ hasAll: true }, true],
+]) {
+  test(`meal access uses the independent capability and safely handles older sessions: ${JSON.stringify(access)}`, async () => {
+    localStorage.setItem('olympia_student_360_role', 'Teacher');
+    localStorage.setItem('olympia_student_360_access', JSON.stringify(access));
+    const service = new AuthenticationService({ apiAuthMeGet: () => of({
+      role: 'Teacher', username: 'teacher', fullName: 'Teacher', userId: 'teacher',
+      access: { ...access, canAccessMeals: !allowed },
+    }) }, {});
+    assert.equal(service.canAccess('meals'), allowed);
+    assert.equal(await lastValueFrom(service.ensureCurrentUser()), true);
+    assert.equal(service.canAccess('meals'), !allowed);
+    assert.equal(service.canAccess('academic'), access.canAccessAcademic);
+    assert.equal(JSON.parse(localStorage.getItem('olympia_student_360_access')).canAccessMeals, !allowed);
+  });
+}
+
 for (const status of [0, 502, 503, 504]) {
   test(`HTTP ${status} preserves session and retries validation on next navigation`, async () => {
     let calls = 0;

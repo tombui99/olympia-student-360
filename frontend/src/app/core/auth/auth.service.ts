@@ -109,7 +109,7 @@ export class AuthenticationService {
     return localStorage.getItem(this.usernameKey);
   }
 
-  canAccess(capability: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career'): boolean {
+  canAccess(capability: 'academic' | 'health' | 'bus' | 'meals' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career'): boolean {
     if (this.getUserRole() !== 'Teacher') return true;
     const access = this.accessSignal();
     return {
@@ -117,6 +117,7 @@ export class AuthenticationService {
       career: access.canAccessCareerGuidance ?? access.hasAll,
       health: access.canAccessHealth,
       bus: access.canAccessBus,
+      meals: access.canAccessMeals ?? access.hasAll,
       workspace: access.canAccessWorkspace,
       atRisk: access.canAccessAtRisk,
       commendations: access.canAccessCommendations,
@@ -139,7 +140,7 @@ export class AuthenticationService {
     } catch { /* use backward-compatible default */ }
     return {
       isTeacher: false, hasAll: true, canAccessAcademic: true, canAccessHealth: true,
-      canAccessBus: true, canAccessWorkspace: true, canAccessAtRisk: true,
+      canAccessBus: true, canAccessMeals: true, canAccessWorkspace: true, canAccessAtRisk: true,
       canAccessCommendations: true, restrictsClasses: false, scopes: ['All'], homerooms: [],
       schoolLevels: [], gradeLevels: [], restrictsStudents: false, canAccessSupport: true,
       canAccessForms: true, canManageForms: true,

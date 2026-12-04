@@ -17,6 +17,7 @@ public class UserAccessCapabilitiesDto
     public List<string> GradeLevels { get; set; } = [];
     public bool CanAccessHealth { get; set; }
     public bool CanAccessBus { get; set; }
+    public bool CanAccessMeals { get; set; }
     public bool CanAccessAcademic { get; set; }
     public bool CanAccessWorkspace { get; set; }
     public bool CanAccessAtRisk { get; set; }

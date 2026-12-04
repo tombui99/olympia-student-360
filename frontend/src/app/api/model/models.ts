@@ -35,6 +35,7 @@ export interface UserAccessCapabilitiesDto {
   canAccessAcademic: boolean;
   canAccessHealth: boolean;
   canAccessBus: boolean;
+  canAccessMeals?: boolean;
   canAccessWorkspace: boolean;
   canAccessAtRisk: boolean;
   canAccessCommendations: boolean;

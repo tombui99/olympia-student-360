@@ -19,7 +19,7 @@ public sealed class ErpMealReportsController(AppDbContext db, UserAccessService 
         [FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null,
         CancellationToken cancellationToken = default)
     {
-        if (!access.Current.CanAccessAcademic) return Forbid();
+        if (!access.Current.CanAccessMeals) return Forbid();
         if (!ValidRange(from, to)) return BadRequest("Invalid date range.");
         if (!await db.ErpMealReportBuilds.AsNoTracking().AnyAsync(cancellationToken))
             return StatusCode(503, new { Message = "Meal report aggregates are being prepared." });
@@ -48,7 +48,7 @@ public sealed class ErpMealReportsController(AppDbContext db, UserAccessService 
         [FromQuery] bool export = false,
         CancellationToken cancellationToken = default)
     {
-        if (!access.Current.CanAccessAcademic) return Forbid();
+        if (!access.Current.CanAccessMeals) return Forbid();
         var mealFilter = NormalizeMealFilter(meal);
         if (!KnownReport(report) || !KnownGrouping(report, groupBy) ||
             mealFilter == "invalid" || !ValidRange(from, to))
@@ -194,7 +194,7 @@ public sealed class ErpMealReportsController(AppDbContext db, UserAccessService 
         [FromQuery] int pageSize = 20,
         CancellationToken cancellationToken = default)
     {
-        if (!access.Current.CanAccessAcademic) return Forbid();
+        if (!access.Current.CanAccessMeals) return Forbid();
         var mealFilter = NormalizeMealFilter(meal);
         if (!KnownReport(report) || !KnownGrouping(report, groupBy) ||
             mealFilter == "invalid" || key is null || key.Length > 220 || !ValidRange(from, to))

@@ -14,7 +14,7 @@ const { AccountManagementComponent } = require('../src/app/admin/account-managem
 const { UserAccessService } = require('../src/app/admin/user-access.service.ts');
 const { BASE_PATH } = require('../src/app/api/variables.ts');
 
-const scopes = ['All', 'Academic', 'Health', 'Bus', 'Class', 'SchoolLevel', 'Grade'];
+const scopes = ['All', 'Academic', 'Health', 'Bus', 'Meals', 'Class', 'SchoolLevel', 'Grade'];
 const grades = Array.from({ length: 12 }, (_, index) => String(index + 1));
 const teacher = { userId: 'teacher', id: 'teacher', username: 'teacher', fullName: 'Teacher', role: 'Teacher',
   scopes: ['Grade'], accessScopes: ['Grade'], homerooms: [], schoolLevels: [], gradeLevels: ['8'] };
@@ -118,4 +118,39 @@ test('grade controls wait for backend support during a rolling deployment', () =
   component.ngOnInit();
   assert.equal(component.scopes().includes('Grade'), false);
   assert.deepEqual(component.gradeLevels(), []);
+});
+
+test('access editor grants and removes Meals through the access API without changing academic access', () => {
+  const requests = [];
+  const academicTeacher = { ...teacher, scopes: ['Academic'], gradeLevels: [] };
+  const injector = createEnvironmentInjector([
+    { provide: BASE_PATH, useValue: 'http://test' },
+    { provide: HttpClient, useValue: {
+      get: () => of({ users: [academicTeacher], availableScopes: scopes, availableHomerooms: [], availableSchoolLevels: [] }),
+      put: (url, body) => {
+        requests.push({ url, body });
+        return of({ ...academicTeacher, scopes: body.scopes });
+      },
+    } },
+  ]);
+  try {
+    const service = runInInjectionContext(injector, () => new UserAccessService());
+    const component = new UserAccessManagementComponent(service, language);
+    component.ngOnInit();
+    assert.ok(component.scopes().includes('Meals'));
+    component.toggleScope('Meals');
+    component.save();
+    assert.deepEqual(requests[0], { url: 'http://test/api/user-access/teacher', body: {
+      scopes: ['Academic', 'Meals'], homerooms: [], schoolLevels: [], gradeLevels: [], subjectKeys: [],
+    } });
+    assert.equal(component.hasScope('Meals'), true);
+    component.toggleScope('Meals');
+    component.save();
+    assert.deepEqual(requests[1].body.scopes, ['Academic']);
+    assert.equal(component.hasScope('Meals'), false);
+    component.toggleScope('All');
+    component.toggleScope('Meals');
+    component.save();
+    assert.deepEqual(requests[2].body.scopes, ['Meals']);
+  } finally { injector.destroy(); }
 });

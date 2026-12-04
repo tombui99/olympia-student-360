@@ -1033,6 +1033,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
   readonly visibleReportGroups = computed(() => this.reportGroups.filter((group) => {
     if (group.id === 'mental' || group.id === 'health') return this.authService.canAccess('health');
     if (group.id === 'bus') return this.authService.canAccess('bus');
+    if (group.id === 'meals') return this.authService.canAccess('meals');
     return this.authService.canAccess('academic');
   }).sort((a, b) => Number(a.awaitingData ?? false) - Number(b.awaitingData ?? false)));
 
@@ -1209,10 +1210,11 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
   }
 
   selectReport(report: StaticReportId): void {
+    const group = this.visibleReportGroups().find((candidate) => candidate.items.some((item) => item.id === report));
+    if (!group) return;
     const changed = report !== this.activeReport();
     this.activeReport.set(report);
-    const group = this.visibleReportGroups().find((candidate) => candidate.items.some((item) => item.id === report));
-    if (group && !this.expandedReportGroups().has(group.id)) {
+    if (!this.expandedReportGroups().has(group.id)) {
       this.expandedReportGroups.update((expanded) => new Set(expanded).add(group.id));
     }
     this.syncReportStateToQuery(changed);

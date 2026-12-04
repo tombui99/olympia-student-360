@@ -27,6 +27,46 @@ const { LearningReportsService } = require('../src/app/reports/learning-reports.
 
 const language = { t: key => key, language: () => 'en' };
 
+for (const granted of ['meals', 'academic']) {
+  test(`${granted}-only users see permitted reports and cannot open other reports through a saved URL or selection`, () => {
+    const injector = createEnvironmentInjector([
+      { provide: LanguageService, useValue: language },
+      { provide: ToastService, useValue: {} },
+      { provide: AuthenticationService, useValue: { canAccess: capability => capability === granted } },
+      { provide: SubjectSupportReportsService, useValue: {} },
+      { provide: StudentsService, useValue: {} },
+      { provide: ReportBuilderService, useValue: { loadMetricVariables: () => of([]) } },
+      { provide: ReportExcelExportService, useValue: {} },
+      { provide: WorkspaceFiltersService, useValue: {
+        periodOptions: () => of({ academicYears: [], terms: [] }), load: () => of({ year: '', semester: 'all' }),
+      } },
+      { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({
+        report: granted === 'meals' ? 'learning-diligence' : 'meal-coffee-frequency',
+      }) } } },
+      { provide: Router, useValue: { navigate: () => Promise.resolve(true) } },
+    ]);
+    const originalWindow = globalThis.window;
+    globalThis.window = { localStorage: { getItem: () => null } };
+    try {
+      const component = runInInjectionContext(injector, () => new StaticReportsComponent());
+      component.ngOnInit();
+      const mealItems = component.visibleReportGroups().find(group => group.id === 'meals')?.items;
+      assert.equal(!!mealItems, granted === 'meals');
+      if (granted === 'meals') {
+        assert.equal(mealItems.length, 4);
+        assert.deepEqual(component.visibleReportGroups().map(group => group.id), ['meals']);
+        assert.equal(component.activeReport(), 'meal-ordered-no-ticket');
+      } else {
+        assert.equal(component.activeReport(), 'learning-diligence');
+      }
+      const permitted = component.activeReport();
+      component.selectReport(granted === 'meals' ? 'learning-diligence' : 'meal-coffee-frequency');
+      assert.equal(component.activeReport(), permitted);
+      assert.equal(component.loading(), false);
+    } finally { injector.destroy(); globalThis.window = originalWindow; }
+  });
+}
+
 test('homework class cells retain the displayed coefficient, threshold and period for details and export', async () => {
   const requests = [], navigation = []; let exported;
   const result = { aggregateAvailable: true, rows: [{ studentId: 1, name: 'Student', homeroom: '7H4', score: 90 }], totalCount: 1, page: 1, pageSize: 15 };

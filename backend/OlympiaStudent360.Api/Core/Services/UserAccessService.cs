@@ -11,6 +11,7 @@ public static class TeacherAccessScopes
     public const string All = "All";
     public const string Health = "Health";
     public const string Bus = "Bus";
+    public const string Meals = "Meals";
     public const string Academic = "Academic";
     public const string Class = "Class";
     public const string SchoolLevel = "SchoolLevel";
@@ -19,7 +20,7 @@ public static class TeacherAccessScopes
     public const string DepartmentDeputy = "DepartmentDeputy";
     public const string UCC = "UCC";
 
-    public static readonly string[] Values = [All, Health, Bus, Academic, Class, SchoolLevel, Grade, DepartmentHead, DepartmentDeputy, UCC];
+    public static readonly string[] Values = [All, Health, Bus, Meals, Academic, Class, SchoolLevel, Grade, DepartmentHead, DepartmentDeputy, UCC];
 
     public static bool IsValid(string value) =>
         Values.Contains(value, StringComparer.OrdinalIgnoreCase);
@@ -78,6 +79,7 @@ public sealed record UserAccessSnapshot(
     public bool HasAll => !IsTeacher || Scopes.Contains(TeacherAccessScopes.All);
     public bool CanAccessHealth => HasAll || Scopes.Contains(TeacherAccessScopes.Health);
     public bool CanAccessBus => HasAll || Scopes.Contains(TeacherAccessScopes.Bus);
+    public bool CanAccessMeals => HasAll || Scopes.Contains(TeacherAccessScopes.Meals);
     public bool CanAccessAcademic => HasAll || Scopes.Contains(TeacherAccessScopes.Academic) ||
         Scopes.Contains(TeacherAccessScopes.Class) || Scopes.Contains(TeacherAccessScopes.SchoolLevel) ||
         Scopes.Contains(TeacherAccessScopes.Grade) || RestrictsSubjects;
@@ -395,6 +397,7 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
         if (path.StartsWith("/api/transcripts") || path.StartsWith("/api/dashboard/canvas-explore"))
             return access.CanAccessAcademic && access.CanAccessWorkspace;
         if (path.StartsWith("/api/reports/health-visits")) return access.CanAccessHealth;
+        if (path.StartsWith("/api/reports/student-meals")) return access.CanAccessMeals;
         if (path.StartsWith("/api/reports/behaviours") || path.StartsWith("/api/reports/subject-support"))
             return access.CanAccessAcademic;
         if (path.StartsWith("/api/reports/custom") || path.StartsWith("/api/workspace-ai-reports") ||
