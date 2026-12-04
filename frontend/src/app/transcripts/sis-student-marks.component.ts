@@ -35,7 +35,7 @@ interface Mark {
 interface Transcript { student: Student; marks: Mark[] }
 type View = { kind: 'transcript'; data: Transcript } | { kind: 'loading' | 'error' | 'notFound' };
 
-interface Period { semester: string; stage: string; label: string | null; marks: Mark[] }
+interface Period { semester: string; stage: string; label: string | null; marks: Mark[]; subjects: { id: string; name: string; marks: Mark[] }[] }
 interface Year { key: string; name: string; grade: string; periods: Period[] }
 
 const semesterOrder = ['BEGIN', 'SEMESTER_1', 'SEMESTER_2', 'FULL_YEAR'];
@@ -82,27 +82,37 @@ const order = (values: string[], value: string) => values.includes(value) ? valu
             }
           </div>
           @if (activeYear(); as year) {
+            <p class="mt-5 rounded-md bg-[#faf7fc] px-4 py-3 text-sm leading-6 text-[#65596d]">{{ t('sis.rowsHelp') }}</p>
             @for (period of year.periods; track period.semester + ':' + period.stage) {
               <section class="mt-6 overflow-hidden rounded-lg border border-[#ebe2f1]">
-                <h4 class="bg-[#f6f0f9] px-4 py-3 text-sm font-bold text-[#32124f]">{{ period.label || periodName(period) }}</h4>
+                <h4 class="bg-[#f6f0f9] px-4 py-3 text-sm font-bold text-[#32124f]">{{ periodName(period) }}
+                  @if (period.label && period.label !== periodName(period)) {
+                    <span class="ml-2 font-normal text-[#65596d]">· {{ period.label }}</span>
+                  }
+                </h4>
                 <div class="overflow-x-auto">
                   <table class="w-full min-w-[38rem] text-left text-[0.78rem]">
                     <thead class="border-b border-[#ebe2f1] text-[#65596d]">
                       <tr>
                         <th scope="col" class="px-4 py-3">{{ t('sis.subject') }}</th>
                         <th scope="col" class="px-4 py-3">{{ t('sis.item') }}</th>
+                        <th scope="col" class="px-4 py-3">{{ t('sis.roundLabel') }}</th>
                         <th scope="col" class="px-4 py-3">{{ t('sis.result') }}</th>
                         <th scope="col" class="px-4 py-3">{{ t('sis.comment') }}</th>
                       </tr>
                     </thead>
                     <tbody class="divide-y divide-[#ebe2f1]">
-                      @for (mark of period.marks; track $index) {
+                      @for (subject of period.subjects; track subject.id) {
+                      @for (mark of subject.marks; track $index) {
                         <tr>
-                          <th scope="row" class="px-4 py-3 font-semibold text-[#32124f]">{{ mark.subject }}</th>
+                          @if ($first) {
+                            <th scope="rowgroup" [attr.rowspan]="subject.marks.length" class="align-top px-4 py-3 font-semibold text-[#32124f]">{{ subject.name }}</th>
+                          }
                           <td class="px-4 py-3 text-[#65596d]">
                             {{ mark.gradeItem }}
                             @if (mark.homeroom) { <span class="block text-xs">{{ mark.homeroom }}</span> }
                           </td>
+                          <td class="px-4 py-3 text-[#65596d]">{{ mark.periodName || periodName(period) }}</td>
                           <td class="whitespace-nowrap px-4 py-3 font-semibold tabular-nums text-[#32124f]">
                             @if (mark.score !== null) {
                               {{ mark.score }}@if (mark.maxScore !== null) { / {{ mark.maxScore }} }
@@ -110,6 +120,7 @@ const order = (values: string[], value: string) => values.includes(value) ? valu
                           </td>
                           <td class="max-w-md whitespace-pre-wrap break-words px-4 py-3 text-[#65596d]">{{ mark.comment || '—' }}</td>
                         </tr>
+                      }
                       }
                     </tbody>
                   </table>
@@ -156,7 +167,7 @@ export class SisStudentMarksComponent {
       }
       let period = year.periods.find(p => p.semester === mark.semester && p.stage === mark.stage);
       if (!period) {
-        period = { semester: mark.semester, stage: mark.stage, label: mark.periodName, marks: [] };
+        period = { semester: mark.semester, stage: mark.stage, label: mark.periodName, marks: [], subjects: [] };
         year.periods.push(period);
       }
       period.label ??= mark.periodName;
@@ -169,6 +180,11 @@ export class SisStudentMarksComponent {
         period.marks.sort((a, b) => a.subject.localeCompare(b.subject, this.language.language())
           || a.subjectId.localeCompare(b.subjectId) || a.gradeItem.localeCompare(b.gradeItem, this.language.language())
           || a.gradeItemId.localeCompare(b.gradeItemId));
+        for (const mark of period.marks) {
+          let subject = period.subjects.find(subject => subject.id === mark.subjectId);
+          if (!subject) { subject = { id: mark.subjectId, name: mark.subject, marks: [] }; period.subjects.push(subject); }
+          subject.marks.push(mark);
+        }
       }
     }
     return [...years.values()].sort((a, b) => Number(b.grade) - Number(a.grade) || b.name.localeCompare(a.name));

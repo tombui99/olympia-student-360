@@ -68,7 +68,7 @@ public sealed record UserAccessSnapshot(
 {
     public IReadOnlyList<string> GradeLevels { get; init; } = [];
     public IReadOnlyList<string> SubjectKeys { get; init; } = [];
-    public IReadOnlyList<long> CanvasAccountIds { get; init; } = [];
+    public IReadOnlyList<long> CanvasCourseIds { get; init; } = [];
     public bool RestrictsSubjects => IsTeacher && !HasAll &&
         (Scopes.Contains(TeacherAccessScopes.DepartmentHead) || Scopes.Contains(TeacherAccessScopes.DepartmentDeputy));
     public bool IsDepartmentDeputy => RestrictsSubjects && Scopes.Contains(TeacherAccessScopes.DepartmentDeputy);
@@ -96,7 +96,7 @@ public sealed record UserAccessSnapshot(
         ? $"role:{Role.ToLowerInvariant()}"
         : $"teacher:{string.Join(',', Scopes.Order())}:{string.Join(',', Homerooms.Order())}:" +
           string.Join(',', SchoolLevels.Order()) + $":{string.Join(',', GradeLevels.Order())}:" +
-          string.Join(',', SubjectKeys.Order()) + $":{string.Join(',', CanvasAccountIds.Order())}";
+          string.Join(',', SubjectKeys.Order()) + $":{string.Join(',', CanvasCourseIds.Order())}";
 
     public bool CanAccessStudent(string? homeroom, string? gradeLevel, string? canvasGradeLevel)
     {
@@ -141,7 +141,8 @@ public sealed record UserAccessSnapshot(
     }
 }
 
-public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor httpContextAccessor)
+public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor httpContextAccessor,
+    TranscriptSubjectResolver? subjectResolver = null)
 {
     public const string HttpContextItemKey = "olympia-user-access";
 
@@ -155,7 +156,7 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
             context.RestrictAcademicSubjects = snapshot.RestrictsSubjects;
             context.RestrictAcademicSchoolLevels = snapshot.IsDepartmentDeputy;
             context.AllowedAcademicGrades = "," + string.Join(',', snapshot.SchoolLevels.SelectMany(TeacherSchoolLevels.Grades).Distinct()) + ",";
-            context.AllowedCanvasAccounts = "," + string.Join(',', snapshot.CanvasAccountIds) + ",";
+            context.AllowedCanvasCourses = "," + string.Join(',', snapshot.CanvasCourseIds) + ",";
             context.AllowedSisSubjects = "," + string.Join(',', snapshot.SubjectKeys
                 .Where(key => key.StartsWith("sis:", StringComparison.Ordinal)).Select(key => key[4..])) + ",";
             return snapshot;
@@ -203,19 +204,14 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
             .ToListAsync();
         var subjectKeys = await context.TeacherSubjectAccesses.AsNoTracking()
             .Where(item => item.UserId == userId).Select(item => item.SubjectKey).ToListAsync();
-        var selectedAccounts = subjectKeys.Where(key => key.StartsWith("canvas:", StringComparison.Ordinal))
-            .Select(key => long.TryParse(key[7..], out var id) ? id : 0).Where(id => id > 0).ToList();
-        var accounts = await context.CanvasAccounts.AsNoTracking()
-            .Select(item => new { item.CanvasAccountId, item.ParentAccountId }).ToListAsync();
-        var accountIds = selectedAccounts.ToHashSet();
-        var queue = new Queue<long>(selectedAccounts);
-        while (queue.TryDequeue(out var parent))
-            foreach (var child in accounts.Where(item => item.ParentAccountId == parent))
-                if (accountIds.Add(child.CanvasAccountId)) queue.Enqueue(child.CanvasAccountId);
+        var department = canonicalScopes.Contains(TeacherAccessScopes.DepartmentHead) || canonicalScopes.Contains(TeacherAccessScopes.DepartmentDeputy);
+        var resolver = subjectResolver ?? new TranscriptSubjectResolver(
+            Microsoft.Extensions.Options.Options.Create(new TranscriptSubjectOptions()));
+        var courseIds = department ? await SisSubjectAccessCatalog.CanvasCourseIdsAsync(context, resolver, subjectKeys) : [];
         return new UserAccessSnapshot(userId, role, canonicalScopes, homerooms, schoolLevels)
         {
             GradeLevels = NormalizeGradeLevels(gradeLevels), SubjectKeys = subjectKeys,
-            CanvasAccountIds = accountIds.Order().ToList()
+            CanvasCourseIds = courseIds
         };
     }
 

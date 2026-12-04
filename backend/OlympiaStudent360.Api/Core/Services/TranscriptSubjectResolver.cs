@@ -234,7 +234,7 @@ public sealed partial class TranscriptSubjectResolver
             value = LeadingOrganizationPattern().Replace(value, "");
         }
         return string.Join("/", value.Split('/').Select(part =>
-            Regex.Replace(part.Trim(), @"\s+(?:(?:grade|class)\s+)?(?:1[0-2]|[1-9])[a-z]{1,3}\d{1,2}(?:\.\d+)?\s*$", "",
+            Regex.Replace(part.Trim(), @"\s+(?:(?:grade|class)\s+)?(?:1[0-2]|[1-9])(?:[a-z]{1,3}\d{1,2}(?:\.\d+)?|qt|mp)\s*$", "",
                 RegexOptions.IgnoreCase).Trim()));
     }
 

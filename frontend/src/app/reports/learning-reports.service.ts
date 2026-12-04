@@ -25,6 +25,9 @@ export interface LearningReportQuery {
   page: number;
   pageSize?: number;
   export?: boolean;
+  detailSubjectId?: number | null;
+  grade?: string | null;
+  homeroom?: string | null;
 }
 
 export interface LearningCourseOption { id: number; name: string; }
@@ -56,12 +59,19 @@ export interface LearningReportRow {
   status: 'green' | 'amber' | 'red' | 'review';
 }
 export interface LearningReportResult {
+  summarySubjects?: { id: number; name: string }[] | null;
+  classSummary?: HomeworkSummaryClass[] | null;
   rows: LearningReportRow[];
   totalCount: number;
   aggregateAvailable: boolean;
   notice: string | null;
   page: number;
   pageSize: number;
+}
+export interface HomeworkSummaryClass {
+  grade: string | null;
+  homeroom: string | null;
+  cells: { subjectId: number; students: number; scoredStudents: number; achievedStudents: number; rate: number | null }[];
 }
 
 @Injectable({ providedIn: 'root' })

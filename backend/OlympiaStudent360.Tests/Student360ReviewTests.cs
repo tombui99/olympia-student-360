@@ -35,7 +35,7 @@ public sealed partial class MySqlResilienceTests
     {
         var deputy = new UserAccessSnapshot("deputy", "Teacher",
             new HashSet<string> { "DepartmentDeputy", "Academic", "Class", "Grade" }, ["10A"], [TeacherSchoolLevels.Primary])
-        { GradeLevels = ["10"], CanvasAccountIds = [20], SubjectKeys = ["canvas:20"] };
+        { GradeLevels = ["10"], CanvasCourseIds = [20], SubjectKeys = ["sis:20"] };
         Assert.True(deputy.CanAccessStudent("1A", "1", null));
         Assert.False(deputy.CanAccessStudent("10A", "10", "1"));
         Assert.False(deputy.CanAccessWorkspace);
@@ -147,7 +147,7 @@ public sealed partial class MySqlResilienceTests
                 SourceId = id.ToString(), SubjectId = id.ToString(), PayloadJson = "{}", LastSeenScanId = "test" });
         }
         await db.SaveChangesAsync();
-        var snapshot = ReviewSnapshot("DepartmentHead") with { SubjectKeys = ["canvas:20", "sis:20"], CanvasAccountIds = [20] };
+        var snapshot = ReviewSnapshot("DepartmentHead") with { SubjectKeys = ["sis:20"], CanvasCourseIds = [20] };
         var access = ReviewAccess(db, snapshot);
         var transcript = new TranscriptsController(db, access.Service, new TranscriptSubjectResolver(
             Microsoft.Extensions.Options.Options.Create(new TranscriptSubjectOptions())));
@@ -162,18 +162,18 @@ public sealed partial class MySqlResilienceTests
         Assert.Single(await db.CanvasDashboardMetricAggregates.ToListAsync());
         Assert.Single(await db.CanvasLeadershipReportAggregates.ToListAsync());
         Assert.Equal("20", Assert.Single(await db.SisWarehouseRecords.ToListAsync()).SubjectId);
-        access.Http.Items[UserAccessService.HttpContextItemKey] = snapshot with { SubjectKeys = ["canvas:30", "sis:30"], CanvasAccountIds = [30] };
+        access.Http.Items[UserAccessService.HttpContextItemKey] = snapshot with { SubjectKeys = ["sis:30"], CanvasCourseIds = [30] };
         _ = access.Service.Current;
         Assert.Equal(30, Assert.Single(await db.CanvasCourses.AsNoTracking().ToListAsync()).CanvasCourseId);
         Assert.Equal("30", Assert.Single(await db.SisWarehouseRecords.AsNoTracking().ToListAsync()).SubjectId);
         access.Http.Items[UserAccessService.HttpContextItemKey] = new UserAccessSnapshot("deputy", "Teacher",
             new HashSet<string> { "DepartmentDeputy" }, [], [TeacherSchoolLevels.LowerSecondary])
-            { SubjectKeys = ["canvas:20", "canvas:30"], CanvasAccountIds = [20, 30] };
+            { SubjectKeys = ["sis:20", "sis:30"], CanvasCourseIds = [20, 30] };
         _ = access.Service.Current;
         Assert.Equal(20, Assert.Single(await db.CanvasCourses.AsNoTracking().ToListAsync()).CanvasCourseId);
         Assert.Equal(20, Assert.Single(await db.CanvasAssignments.AsNoTracking().ToListAsync()).CanvasCourseId);
         access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("DepartmentDeputy") with
-            { SubjectKeys = ["canvas:20"], CanvasAccountIds = [20] };
+            { SubjectKeys = ["sis:20"], CanvasCourseIds = [20] };
         _ = access.Service.Current;
         Assert.Empty(await db.CanvasCourses.ToListAsync());
         Assert.Empty(await db.StudentProfiles.ToListAsync());
@@ -283,9 +283,11 @@ public sealed partial class MySqlResilienceTests
         db.CanvasAccounts.AddRange(new CanvasAccount { CanvasAccountId = 20, Name = "Math" },
             new CanvasAccount { CanvasAccountId = 21, ParentAccountId = 20, Name = "Math child" },
             new CanvasAccount { CanvasAccountId = 30, Name = "Other" });
-        db.CanvasCourses.AddRange(new CanvasCourse { CanvasCourseId = 20, CanvasAccountId = 20 },
-            new CanvasCourse { CanvasCourseId = 21, CanvasAccountId = 21 },
-            new CanvasCourse { CanvasCourseId = 30, CanvasAccountId = 30 });
+        db.CanvasCourses.AddRange(new CanvasCourse { CanvasCourseId = 20, CanvasAccountId = 20, Name = "Math 8H1", CanvasGradeLevel = "8" },
+            new CanvasCourse { CanvasCourseId = 21, CanvasAccountId = 21, Name = "Math 10H1", CanvasGradeLevel = "10" },
+            new CanvasCourse { CanvasCourseId = 30, CanvasAccountId = 20, Name = "Chemistry 8H1", CanvasGradeLevel = "8" });
+        db.SisWarehouseRecords.Add(new SisWarehouseRecord { SourceKey = "test", Endpoint = "gradebooks", RecordKey = "math", SourceId = "math",
+            SubjectId = "math", PayloadJson = """{"subject":{"id":"math","name":"Toán"}}""", LastSeenScanId = "test" });
         await db.SaveChangesAsync();
         var services = new ServiceCollection().AddLogging().AddSingleton(db);
         services.AddIdentityCore<ApplicationUser>().AddRoles<IdentityRole>().AddEntityFrameworkStores<AppDbContext>();
@@ -297,19 +299,22 @@ public sealed partial class MySqlResilienceTests
         Assert.True((await users.CreateAsync(user)).Succeeded); await users.AddToRoleAsync(user, "Teacher");
         var editor = new UserAccessController(db, users);
         Assert.IsType<BadRequestObjectResult>((await editor.Update(user.Id, new UpdateTeacherAccessDto
-            { Scopes = ["DepartmentDeputy"], SubjectKeys = ["canvas:20"] })).Result);
+            { Scopes = ["DepartmentDeputy"], SubjectKeys = ["sis:math"] })).Result);
         var updated = SubjectResult(await editor.Update(user.Id, new UpdateTeacherAccessDto
-            { Scopes = ["DepartmentDeputy", "UCC"], SubjectKeys = ["canvas:20"], SchoolLevels = ["Primary"] }));
-        Assert.Equal(new[] { "canvas:20" }, updated.SubjectKeys);
+            { Scopes = ["DepartmentDeputy", "UCC"], SubjectKeys = ["sis:math"], SchoolLevels = ["LowerSecondary"] }));
+        Assert.Equal(new[] { "sis:math" }, updated.SubjectKeys);
         var service = new UserAccessService(db, new HttpContextAccessor());
         var snapshot = await service.LoadAsync(user.Id, "Teacher");
-        Assert.Equal(new[] { 20L, 21L }, snapshot.CanvasAccountIds);
-        Assert.Equal(new[] { "Primary" }, snapshot.SchoolLevels);
+        Assert.Equal(new[] { 20L, 21L }, snapshot.CanvasCourseIds);
+        Assert.Equal(new[] { "LowerSecondary" }, snapshot.SchoolLevels);
         Assert.True(snapshot.CanAccessCareerGuidance);
-        Assert.False(snapshot.CanAccessStudent("8A", "8", null));
+        Assert.False(snapshot.CanAccessStudent("10A", "10", null));
+        var scoped = ReviewAccess(db, snapshot);
+        Assert.Equal(20L, Assert.Single(await db.CanvasCourses.AsNoTracking().ToListAsync()).CanvasCourseId);
+        Assert.DoesNotContain(30L, snapshot.CanvasCourseIds); // Same Canvas account, different SIS subject.
         Assert.IsType<BadRequestObjectResult>((await editor.Update(user.Id, new UpdateTeacherAccessDto
             { Scopes = ["DepartmentHead"], SubjectKeys = ["canvas:999"] })).Result);
-        Assert.Equal(new[] { "canvas:20" }, (await service.LoadAsync(user.Id, "Teacher")).SubjectKeys);
+        Assert.Equal(new[] { "sis:math" }, (await service.LoadAsync(user.Id, "Teacher")).SubjectKeys);
     }
 
     [MySqlFact]

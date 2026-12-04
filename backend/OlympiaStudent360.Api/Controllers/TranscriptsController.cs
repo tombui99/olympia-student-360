@@ -324,33 +324,40 @@ public class TranscriptsController(
         var paginate = subjectPage.HasValue || subjectPageSize.HasValue;
         var page = Math.Max(subjectPage ?? 1, 1);
         var size = Math.Clamp(subjectPageSize ?? 10, 5, 50);
+        var years = source.Years.Select(year => new SchoolTranscriptYearDto
+        {
+            AcademicYear = year.AcademicYear, ShowAverage = year.ShowAverage,
+            Grades = year.Grades.Select(grade =>
+            {
+                var subjects = grade.Subjects.Where(subject => !excluded.Contains(subject.SubjectCode)).ToList();
+                return new SchoolTranscriptGradeDto
+                {
+                    GradeLevel = grade.GradeLevel,
+                    AverageScore = excluded.Count == 0 ? grade.AverageScore : subjects.Count > 0 && subjects.All(subject => subject.YearAverage.HasValue)
+                        ? subjects.Average(subject => subject.YearAverage) : null,
+                    Gpa = TranscriptRules.AnnualGpa(subjects), Semester1Gpa = TranscriptRules.Semester1Gpa(subjects),
+                    ClassOptions = grade.ClassOptions, TotalSubjects = subjects.Count,
+                    SubjectPage = paginate ? page : 1, SubjectPageSize = paginate ? size : subjects.Count,
+                    TotalSubjectPages = subjects.Count == 0 ? 0 : paginate ? (int)Math.Ceiling(subjects.Count / (double)size) : 1,
+                    Subjects = paginate ? subjects.Skip((page - 1) * size).Take(size).ToList() : subjects
+                };
+            }).ToList()
+        }).ToList();
+        foreach (var year in years)
+            year.AverageScore = year.Grades.Count > 0 && year.Grades.All(grade => grade.AverageScore.HasValue)
+                ? year.Grades.Average(grade => grade.AverageScore) : null;
         return new SchoolTranscriptDto
         {
             Record = source.Record, CanEditRecord = source.CanEditRecord, TranscriptName = source.TranscriptName,
             AcademicYearOptions = source.AcademicYearOptions, StudentProfileId = source.StudentProfileId,
             SISUserId = source.SISUserId, StudentName = source.StudentName, DateOfBirth = source.DateOfBirth,
             GradeLevel = source.GradeLevel, Homeroom = source.Homeroom, Gender = source.Gender,
-            OverallAverage = source.OverallAverage, OverallGpa = source.OverallGpa,
+            OverallAverage = years.Count > 0 && years.All(year => year.AverageScore.HasValue) ? years.Average(year => year.AverageScore) : null,
+            OverallGpa = AcademicGpa(years),
             TotalAcademicYears = source.TotalAcademicYears, TotalStudents = source.TotalStudents,
             TotalSubjects = source.SubjectOptions.Count(subject => !excluded.Contains(subject.SubjectCode)),
             SubjectOptions = source.SubjectOptions,
-            Years = source.Years.Select(year => new SchoolTranscriptYearDto
-            {
-                AcademicYear = year.AcademicYear, ShowAverage = year.ShowAverage, AverageScore = year.AverageScore,
-                Grades = year.Grades.Select(grade =>
-                {
-                    var subjects = grade.Subjects.Where(subject => !excluded.Contains(subject.SubjectCode)).ToList();
-                    return new SchoolTranscriptGradeDto
-                    {
-                        GradeLevel = grade.GradeLevel, AverageScore = grade.AverageScore, Gpa = grade.Gpa,
-                        Semester1Gpa = grade.Semester1Gpa,
-                        ClassOptions = grade.ClassOptions, TotalSubjects = subjects.Count,
-                        SubjectPage = paginate ? page : 1, SubjectPageSize = paginate ? size : subjects.Count,
-                        TotalSubjectPages = subjects.Count == 0 ? 0 : paginate ? (int)Math.Ceiling(subjects.Count / (double)size) : 1,
-                        Subjects = paginate ? subjects.Skip((page - 1) * size).Take(size).ToList() : subjects
-                    };
-                }).ToList()
-            }).ToList()
+            Years = years
         };
     }
 
@@ -431,6 +438,7 @@ public class TranscriptsController(
                     ? score.StudentProfileId : null,
                 score.GradingPeriodEndDate,
                 GradeLevel = score.Enrollment!.Course!.CanvasGradeLevel,
+                score.Enrollment.Course.StartAt,
                 score.Enrollment.Course.EndAt,
                 score.Enrollment.Course.CanvasCourseId,
                 score.Enrollment.Course.SisCourseId,
@@ -444,6 +452,7 @@ public class TranscriptsController(
                 group.Key.StudentProfileId,
                 group.Key.GradingPeriodEndDate,
                 group.Key.GradeLevel,
+                group.Key.StartAt,
                 group.Key.EndAt,
                 group.Key.CanvasCourseId,
                 group.Key.SisCourseId,
@@ -462,6 +471,13 @@ public class TranscriptsController(
             })
             .ToListAsync(cancellationToken);
 
+        var coursePeriods = groupedRows.DistinctBy(row => row.CanvasCourseId)
+            .ToDictionary(row => row.CanvasCourseId, row => (row.StartAt, row.EndAt));
+        var cohorts = groupedRows.GroupBy(row => DashboardPeriodNormalizer.AcademicYear(row.AcademicYear, row.GradingPeriodEndDate))
+            .ToDictionary(group => group.Key, group => TranscriptRules.CohortGrade(group
+                .DistinctBy(row => row.CanvasCourseId)
+                .Select(row => TranscriptRules.HistoricalGrade(row.CourseName, row.CourseCode, row.GradeLevel))));
+
         var rows = groupedRows.Select(row =>
         {
             if (!resolutions.TryGetValue(row.CanvasCourseId, out var resolution))
@@ -475,7 +491,8 @@ public class TranscriptsController(
             var rowYear = DashboardPeriodNormalizer.AcademicYear(row.AcademicYear, row.GradingPeriodEndDate);
             var yearRecord = row.StudentProfileId.HasValue && authored.TryGetValue(row.StudentProfileId.Value, out var personal)
                 ? personal.Years.FirstOrDefault(year => year.AcademicYear == rowYear) : null;
-            var rowGrade = IsPrimaryGrade(resolution.Grade) ? null : yearRecord?.GradeLevel ?? resolution.Grade;
+            var rowGrade = IsPrimaryGrade(resolution.Grade) ? null : yearRecord?.GradeLevel ??
+                (studentId.HasValue ? cohorts.GetValueOrDefault(rowYear) ?? resolution.Grade : resolution.Grade);
             var term = NormalizeTerm(row.Term);
             return new AggregateRow(
                 rowYear,
@@ -553,8 +570,8 @@ public class TranscriptsController(
                                                 Semester1Final = classSemester1,
                                                 Semester2Final = classSemester2,
                                                 YearAverage = AnnualAverage(classSemester1, classSemester2, classYear),
-                                                Credit = CreditForSubject(
-                                                    classSemester1, classSemester2, classYear),
+                                                Credit = TranscriptRules.DefaultCredit([coursePeriods[courseGroup.Key.CanvasCourseId]],
+                                                    subjectGroup.Key, classSemester1, classSemester2, classYear),
                                                 RecordCount = courseGroup.Sum(row => row.RecordCount)
                                             };
                                         }).ToList()
@@ -584,10 +601,13 @@ public class TranscriptsController(
                                     Semester2Final = semester2Final,
                                     YearAverage = AnnualAverage(semester1Final, semester2Final, explicitYearFinal),
                                     Credit = selectedRecord.Years.FirstOrDefault(year => year.AcademicYear == yearGroup.Key)?
-                                        .Credits.FirstOrDefault(credit => credit.SubjectCode.Equals(subjectGroup.Key, StringComparison.OrdinalIgnoreCase))?.Credit ?? 1
+                                        .Credits.FirstOrDefault(credit => credit.SubjectCode.Equals(subjectGroup.Key, StringComparison.OrdinalIgnoreCase))?.Credit
+                                        ?? TranscriptRules.DefaultCredit(subjectGroup.Select(row => row.CanvasCourseId).Distinct().Select(id => coursePeriods[id]),
+                                            subjectGroup.Key, semester1Final, semester2Final, explicitYearFinal)
                                 };
                             }).ToList();
                         foreach (var subject in subjects) {
+                            subject.YearAverage = TranscriptRules.AnnualResult(subject);
                             var entry = selectedRecord.Years.FirstOrDefault(year => year.AcademicYear == yearGroup.Key)?
                                 .Credits.FirstOrDefault(row => row.SubjectCode.Equals(subject.SubjectCode, StringComparison.OrdinalIgnoreCase));
                             if (!string.IsNullOrWhiteSpace(entry?.EnglishName)) subject.EnglishName = TranscriptSubjectResolver.CleanDisplayName(entry.EnglishName);
@@ -656,7 +676,7 @@ public class TranscriptsController(
             OverallAverage = years.Any(year => year.AverageScore == null) ? null
                 : WeightedAverage(years.Select(year => (year.AverageScore, 1))),
             // The official Academic GPA is the simple average of the displayed
-            // annual GPAs (the spreadsheet's AVERAGE of the Grade 9-12 GPA cells).
+            // displayed yearly GPAs, using S1 when the current year is incomplete.
             OverallGpa = AcademicGpa(years),
             TotalAcademicYears = years.Count,
             TotalStudents = totalStudents,
@@ -760,6 +780,7 @@ public class TranscriptsController(
                 score.Enrollment.Course.SisCourseId,
                 score.Enrollment.Course.CourseCode,
                 CourseName = score.Enrollment.Course.Name ?? score.Enrollment.Course.CourseCode ?? "—",
+                score.Enrollment.Course.StartAt,
                 score.Enrollment.Course.EndAt,
                 Term = score.GradingPeriodTitle ?? score.Enrollment.Course.EnrollmentTermName ?? "—"
             })
@@ -769,6 +790,7 @@ public class TranscriptsController(
                 group.Key.SisCourseId,
                 group.Key.CourseCode,
                 group.Key.CourseName,
+                group.Key.StartAt,
                 group.Key.EndAt,
                 group.Key.Term,
                 Average = group.Average(score => score.EnrollmentOverrideScore ?? score.GradesOverrideScore ??
@@ -788,6 +810,7 @@ public class TranscriptsController(
             return new
             {
                 row.CanvasCourseId,
+                row.StartAt, row.EndAt,
                 SubjectCode = subject.Code,
                 Subject = subject.Name,
                 ClassName = ExtractClassName(row.CourseName, row.CourseCode),
@@ -843,7 +866,8 @@ public class TranscriptsController(
                             Semester1Final = classSemester1,
                             Semester2Final = classSemester2,
                             YearAverage = AnnualAverage(classSemester1, classSemester2, classYear),
-                            Credit = CreditForSubject(classSemester1, classSemester2, classYear),
+                            Credit = TranscriptRules.DefaultCredit(classGroup.Select(row => (row.StartAt, row.EndAt)),
+                                group.Key, classSemester1, classSemester2, classYear),
                             RecordCount = classGroup.Sum(row => row.RecordCount)
                         };
                     }).ToList();
@@ -869,7 +893,8 @@ public class TranscriptsController(
                     Semester1Final = semester1Final,
                     Semester2Final = semester2Final,
                     YearAverage = AnnualAverage(semester1Final, semester2Final, explicitYearFinal),
-                    Credit = CreditForSubject(semester1Final, semester2Final, explicitYearFinal)
+                    Credit = TranscriptRules.DefaultCredit(group.Select(row => (row.StartAt, row.EndAt)),
+                        group.Key, semester1Final, semester2Final, explicitYearFinal)
                 };
             }).ToList();
 
@@ -978,8 +1003,8 @@ public class TranscriptsController(
             .Select(score => score.Enrollment!.CanvasUserId)
             .Distinct().CountAsync(cancellationToken);
         var allRecordCount = classFilteredRows.Sum(row => row.RecordCount);
-        var gpa = WeightedGpa(subjects);
         subjects = subjects.Where(subject => !excludedSubjectCodes.Contains(subject.SubjectCode)).ToList();
+        var gpa = WeightedGpa(subjects);
         var totalSubjects = subjects.Count;
         return Ok(new SchoolTranscriptGradeDetailDto
         {
@@ -1062,8 +1087,6 @@ public class TranscriptsController(
     private static double? AnnualAverage(double? semester1, double? semester2, double? explicitYear) =>
         TranscriptRules.AnnualAverage(semester1, semester2, explicitYear);
 
-    private static double CreditForSubject(double? semester1, double? semester2, double? explicitYear) => 1;
-
     private static double? WeightedGpa(IEnumerable<TranscriptSubjectDto> subjects) => TranscriptRules.AnnualGpa(subjects);
 
     private static double? AcademicGpa(IEnumerable<SchoolTranscriptYearDto> years)
@@ -1071,8 +1094,8 @@ public class TranscriptsController(
         var annualGpas = years
             .SelectMany(year => year.Grades)
             .Where(grade => int.TryParse(grade.GradeLevel, out var gradeLevel) && gradeLevel is >= 9 and <= 12)
-            .Where(grade => grade.Gpa != null)
-            .Select(grade => grade.Gpa!.Value)
+            .Select(grade => grade.Gpa ?? grade.Semester1Gpa)
+            .OfType<double>()
             .ToList();
         return annualGpas.Count == 0
             ? null

@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
+using Microsoft.Extensions.Options;
 using OlympiaStudent360.Api.Core.DTOs;
 using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Core.Services;
@@ -15,7 +15,8 @@ namespace OlympiaStudent360.Api.Controllers;
 [Authorize(Roles = "Admin,SchoolAdministration,Principal")]
 public sealed class UserAccessController(
     AppDbContext context,
-    UserManager<ApplicationUser> userManager) : ControllerBase
+    UserManager<ApplicationUser> userManager,
+    TranscriptSubjectResolver? subjectResolver = null) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<UserAccessManagementDto>> Get()
@@ -33,11 +34,13 @@ public sealed class UserAccessController(
 
         var gradeLevels = await context.TeacherGradeAccesses.AsNoTracking().ToListAsync();
         var subjects = await context.TeacherSubjectAccesses.AsNoTracking().ToListAsync();
+        var availableSubjects = await SubjectOptions();
+        var availableSubjectKeys = availableSubjects.Select(subject => subject.Key).ToHashSet(StringComparer.Ordinal);
 
         return Ok(new UserAccessManagementDto
         {
             AvailableScopes = TeacherAccessScopes.Values.ToList(),
-            AvailableSubjects = await SubjectOptions(),
+            AvailableSubjects = availableSubjects,
             AvailableSchoolLevels = TeacherSchoolLevels.Values.ToList(),
             AvailableGradeLevels = TeacherGradeLevels.Values.ToList(),
             AvailableHomerooms = await context.StudentProfiles.AsNoTracking().CurrentRoster(context)
@@ -51,7 +54,8 @@ public sealed class UserAccessController(
                     Username = user.UserName!,
                     Email = user.Email,
                     FullName = user.FullName,
-                    SubjectKeys = subjects.Where(item => item.UserId == user.Id).Select(item => item.SubjectKey).Order().ToList(),
+                    SubjectKeys = subjects.Where(item => item.UserId == user.Id && availableSubjectKeys.Contains(item.SubjectKey))
+                        .Select(item => item.SubjectKey).Order().ToList(),
                     Scopes = grants.Where(item => item.UserId == user.Id).Select(item => item.Scope).DefaultIfEmpty(TeacherAccessScopes.All).ToList(),
                     Homerooms = classes.Where(item => item.UserId == user.Id).Select(item => item.Homeroom).OrderBy(item => item).ToList(),
                     SchoolLevels = schoolLevels.Where(item => item.UserId == user.Id)
@@ -166,21 +170,8 @@ public sealed class UserAccessController(
 
     private async Task<List<SubjectAccessOption>> SubjectOptions()
     {
-        var accounts = await context.CanvasAccounts.AsNoTracking()
-            .Where(account => context.CanvasCourses.Any(course => course.CanvasAccountId == account.CanvasAccountId))
-            .Select(account => new { account.CanvasAccountId, account.Name }).ToListAsync();
-        var result = accounts.Select(account => new SubjectAccessOption("canvas:" + account.CanvasAccountId,
-            "Canvas · " + (account.Name ?? account.CanvasAccountId.ToString()))).ToList();
-        var samples = context.SisWarehouseRecords.AsNoTracking().Where(row => row.Endpoint == "gradebooks" && !row.IsDeleted && row.SubjectId != null)
-            .GroupBy(row => row.SubjectId).Select(group => group.Min(row => row.Id));
-        var payloads = await context.SisWarehouseRecords.AsNoTracking().Where(row => samples.Contains(row.Id))
-            .Select(row => new { row.SubjectId, row.PayloadJson }).ToListAsync();
-        foreach (var row in payloads)
-        {
-            using var doc = JsonDocument.Parse(row.PayloadJson);
-            result.Add(new SubjectAccessOption("sis:" + row.SubjectId,
-                "SIS · " + (SisSync.SisJson.Text(SisSync.SisJson.Child(doc.RootElement, "subject"), "name", 255) ?? row.SubjectId)));
-        }
-        return result.OrderBy(item => item.Name).ToList();
+        var resolver = subjectResolver ?? new TranscriptSubjectResolver(Options.Create(new TranscriptSubjectOptions()));
+        return (await SisSubjectAccessCatalog.LoadAsync(context, resolver))
+            .Select(subject => new SubjectAccessOption("sis:" + subject.Id, subject.Name)).ToList();
     }
 }

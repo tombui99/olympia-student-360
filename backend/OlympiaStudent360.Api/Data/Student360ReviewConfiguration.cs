@@ -7,7 +7,7 @@ public partial class AppDbContext
 {
     // Context properties become SQL parameters, so model caching cannot share a viewer's grants.
     public bool RestrictAcademicSubjects { get; set; }
-    public string AllowedCanvasAccounts { get; set; } = ",";
+    public string AllowedCanvasCourses { get; set; } = ",";
     public string AllowedSisSubjects { get; set; } = ",";
     public bool RestrictAcademicSchoolLevels { get; set; }
     public string AllowedAcademicGrades { get; set; } = ",";
@@ -54,7 +54,7 @@ public partial class AppDbContext
         model.Entity<StudentProfile>().HasQueryFilter(x => !RestrictAcademicSchoolLevels ||
             AllowedAcademicGrades.Contains("," + (x.GradeLevel != null && x.GradeLevel.Trim() != "" ? x.GradeLevel.Trim() : x.CanvasGradeLevel) + ","));
         model.Entity<CanvasCourse>().HasQueryFilter(x => (!RestrictAcademicSubjects ||
-            x.CanvasAccountId != null && AllowedCanvasAccounts.Contains("," + x.CanvasAccountId.Value.ToString() + ",")) &&
+            AllowedCanvasCourses.Contains("," + x.CanvasCourseId.ToString() + ",")) &&
             (!RestrictAcademicSchoolLevels || x.CanvasGradeLevel != null && AllowedAcademicGrades.Contains("," + x.CanvasGradeLevel + ",")));
         model.Entity<CanvasAssignment>().HasQueryFilter(x => !RestrictAcademicSubjects ||
             CanvasCourses.Any(course => course.CanvasCourseId == x.CanvasCourseId));

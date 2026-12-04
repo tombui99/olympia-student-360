@@ -1,4 +1,5 @@
 import type { SchoolTranscript, SchoolTranscriptGrade, SchoolTranscriptYear, TranscriptBilingualRecord, TranscriptIbSubject, TranscriptPeriod, TranscriptSubject } from './transcripts.service';
+import { formatTranscriptScore } from './grading-scale';
 
 export function cleanSubjectName(value: string): string {
   value = value.trim();
@@ -6,7 +7,7 @@ export function cleanSubjectName(value: string): string {
     .replace(/^(?:(?:19|20)\d{2}\s*[-–/]\s*(?:19|20)\d{2}|\d{4})(?:\s*[-_:]\s*|\s+)/, '')
     .replace(/^OIS\s*[-_:]?\s*/i, '');
   return value.split('/').map(part => part.trim()
-      .replace(/\s+(?:(?:grade|class)\s+)?(?:1[0-2]|[1-9])[a-z]{1,3}\d{1,2}(?:\.\d+)?\s*$/i, '').trim()).join('/');
+      .replace(/\s+(?:(?:grade|class)\s+)?(?:1[0-2]|[1-9])(?:[a-z]{1,3}\d{1,2}(?:\.\d+)?|qt|mp)\s*$/i, '').trim()).join('/');
 }
 
 export function subjectName(subject: TranscriptSubject, bilingual = false): string {
@@ -52,11 +53,24 @@ for (const [codes, code, name] of [
   [['fine-arts', 'graphic-design'], 'fine-arts', 'Mĩ thuật/Fine Arts'],
 ] as [string[], string, string][]) for (const activity of codes) GROUPS[activity] = { code, name };
 
-const GRADED_ACTIVITIES = new Set(['gym', 'fine-arts', 'choir']);
-
 export function isPassFail(code: string, bilingual = true): boolean {
-  return (!!GROUPS[code] && (bilingual || !GRADED_ACTIVITIES.has(code))) ||
+  return (!!GROUPS[code] && bilingual) ||
     ['service-learning', 'cas'].includes(code) || BILINGUAL_SUBJECTS.some(subject => subject.code === code);
+}
+
+export function withTranscriptSubjects(grade: SchoolTranscriptGrade, subjects: TranscriptSubject[]): SchoolTranscriptGrade {
+  subjects = subjects.map(subject => ({ ...subject, yearAverage: subject.yearAverage ??
+    (subject.credit === .5 ? subject.semester1Final ?? subject.semester2Final : null) }));
+  const eligible = subjects.filter(subject => subject.credit > 0 && !subject.isPassFail && !isPassFail(subject.subjectCode, false));
+  const weightedGpa = (period: 'yearAverage' | 'semester1Final') => {
+    const available = eligible.filter(subject => subject[period] != null);
+    const credit = available.reduce((total, subject) => total + subject.credit, 0);
+    return !credit || period === 'yearAverage' && available.length !== eligible.length ? null
+      : Math.round((available.reduce((total, subject) => total + Number(formatTranscriptScore(subject[period], 'gpa')) * subject.credit, 0) / credit + Number.EPSILON) * 100) / 100;
+  };
+  return { ...grade, subjects, gpa: weightedGpa('yearAverage'), semester1Gpa: weightedGpa('semester1Final'),
+    totalSubjects: subjects.length, averageScore: eligible.length && eligible.every(subject => subject.yearAverage != null)
+      ? eligible.reduce((sum, subject) => sum + subject.yearAverage!, 0) / eligible.length : null };
 }
 
 export function bilingualSubjects(subjects: readonly TranscriptSubject[], authored?: TranscriptBilingualRecord | null,
@@ -113,9 +127,10 @@ export function showAverage(year: SchoolTranscriptYear, record?: SchoolTranscrip
     ?? year.showAverage ?? Number(year.academicYear.slice(0, 4)) < 2024;
 }
 
-export function academicGpa(grades: readonly SchoolTranscriptGrade[]): number | null {
-  const values = grades.filter(grade => Number(grade.gradeLevel) >= 9 && Number(grade.gradeLevel) <= 12 && grade.gpa != null);
-  return values.length ? Math.round((values.reduce((sum, grade) => sum + grade.gpa!, 0) / values.length + Number.EPSILON) * 100) / 100 : null;
+export function academicGpa(grades: readonly SchoolTranscriptGrade[], showSemester1 = true): number | null {
+  const values = grades.filter(grade => Number(grade.gradeLevel) >= 9 && Number(grade.gradeLevel) <= 12)
+    .map(grade => displayedGpa(grade, showSemester1).value).filter((value): value is number => value != null);
+  return values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length + Number.EPSILON) * 100) / 100 : null;
 }
 
 export function ibSubjects(record: SchoolTranscript, academicYear: string): TranscriptIbSubject[] {

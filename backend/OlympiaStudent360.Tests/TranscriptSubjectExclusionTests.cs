@@ -12,7 +12,7 @@ namespace OlympiaStudent360.Tests;
 public sealed partial class MySqlResilienceTests
 {
     [MySqlFact]
-    public async Task TranscriptExclusionsApplyBeforePagingAndKeepCatalogAndRecordedAverages()
+    public async Task TranscriptExclusionsApplyBeforePagingAndRecalculateGpaWithoutChangingCatalog()
     {
         await using var test = await TestDatabase.CreateAsync();
         await using var db = test.Open();
@@ -72,25 +72,25 @@ public sealed partial class MySqlResilienceTests
         Assert.Equal(13, filtered.SubjectOptions.Count);
         Assert.Contains(filtered.SubjectOptions, subject => subject.SubjectCode == "music");
         Assert.DoesNotContain(Grade(filtered).Subjects, subject => subject.SubjectCode is "math" or "music" or "physical-education");
-        Assert.Equal(original.OverallAverage, filtered.OverallAverage);
-        Assert.Equal(original.OverallGpa, filtered.OverallGpa);
-        Assert.Equal(Grade(original).Gpa, Grade(filtered).Gpa);
+        Assert.NotEqual(original.OverallAverage, filtered.OverallAverage);
+        Assert.Equal(TranscriptRules.AnnualGpa(Grade(filtered).Subjects), Grade(filtered).Gpa);
+        Assert.Equal(Grade(filtered).Gpa, filtered.OverallGpa);
 
         var filteredStudent = Value(await controller.GetOverallTranscript(studentId: student.Id, excludedSubjects: excluded));
         Assert.Equal(10, Grade(filteredStudent).Subjects.Count);
-        Assert.Equal(completeStudent.OverallGpa, filteredStudent.OverallGpa);
+        Assert.Equal(TranscriptRules.AnnualGpa(Grade(filteredStudent).Subjects), filteredStudent.OverallGpa);
 
         var details = Value(await controller.GetGradeDetails("2025-2026", "10", excludedSubjects: excluded));
         Assert.Equal(10, details.TotalSubjects);
         Assert.Equal(20, details.MatchingRecords);
         Assert.DoesNotContain(details.Records, record => record.CanvasCourseId is 100 or 109 or 111);
-        Assert.Equal(Grade(original).Gpa, details.Gpa);
+        Assert.Equal(Grade(filtered).Gpa, details.Gpa);
 
         var allHidden = Value(await controller.GetOverallTranscript(academicYear: "2025-2026", gradeLevel: "10", subjectPage: 1, excludedSubjects: codes));
         Assert.Empty(Grade(allHidden).Subjects);
         Assert.Equal(0, Grade(allHidden).TotalSubjectPages);
         Assert.Equal(13, allHidden.SubjectOptions.Count);
-        Assert.Equal(original.OverallGpa, allHidden.OverallGpa);
+        Assert.Null(allHidden.OverallGpa);
         var restored = Value(await controller.GetOverallTranscript(academicYear: "2025-2026", gradeLevel: "10", subjectPage: 1, excludedSubjects: []));
         Assert.Equal(13, restored.TotalSubjects);
         Assert.Equal(2, Grade(restored).TotalSubjectPages);

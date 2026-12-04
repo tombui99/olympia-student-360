@@ -12,7 +12,7 @@ import { TranscriptPreferencesService } from './transcript-preferences.service';
 import { StudentTranscriptPdfService } from './student-transcript-pdf.service';
 import { ToastService } from '../core/toast/toast.service';
 import { createTranscriptDraft, hasTranscriptCustomizations, prepareTranscriptRecord, transcriptRecordError } from './transcript-edit';
-import { academicGpa, BILINGUAL_EVALUATIONS, BILINGUAL_SUBJECTS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
+import { academicGpa, BILINGUAL_EVALUATIONS, BILINGUAL_SUBJECTS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS, withTranscriptSubjects } from './transcript-display';
 import type { TranscriptPdfFormat } from './transcript-pdf';
 import { IbTranscriptImportComponent } from './ib-transcript-import.component';
 import { TranscriptHistoryEditorComponent } from './transcript-history-editor.component';
@@ -960,20 +960,27 @@ export class StudentTranscriptComponent {
 
   transcriptYears(record: SchoolTranscript): SchoolTranscriptYear[] {
     const draft = this.editDraft();
-    if (!draft) return record.years;
     const years = record.years.map(year => {
-      const grade = draft.years.find(entry => entry.academicYear === year.academicYear)?.gradeLevel;
+      const grade = draft?.years.find(entry => entry.academicYear === year.academicYear)?.gradeLevel;
       return grade ? { ...year, grades: year.grades.map(entry => ({ ...entry, gradeLevel: grade })) } : year;
     });
-    for (const entry of draft.years) {
+    for (const entry of draft?.years || []) {
       if (entry.gradeLevel && !years.some(year => year.academicYear === entry.academicYear))
         years.push({ academicYear: entry.academicYear, showAverage: entry.showAverage ?? false,
           averageScore: null, grades: [{ gradeLevel: entry.gradeLevel, averageScore: null, gpa: null,
             subjects: [], classOptions: [], subjectPage: 1, subjectPageSize: 0, totalSubjects: 0, totalSubjectPages: 0 }] });
     }
     return years.map(year => {
-      const entry = draft.years.find(row => row.academicYear === year.academicYear);
-      return entry ? { ...year, grades: year.grades.map(grade => withHistoricalResults(grade, entry)) } : year;
+      const entry = draft?.years.find(row => row.academicYear === year.academicYear);
+      return { ...year, grades: year.grades.map(grade => {
+        const updated = entry ? withHistoricalResults(grade, entry) : grade;
+        const subjects = updated.subjects.filter(subject => !this.preferences.excludedSubjectCodes().includes(subject.subjectCode.toLowerCase()))
+          .map(subject => {
+            const credit = entry?.credits.find(row => row.subjectCode === subject.subjectCode)?.credit ?? subject.credit;
+            return { ...subject, credit, yearAverage: subject.yearAverage ?? (credit === .5 ? subject.semester1Final ?? subject.semester2Final : null) };
+          });
+        return withTranscriptSubjects(updated, subjects);
+      }) };
     }).sort((a, b) => a.academicYear.localeCompare(b.academicYear));
   }
 
@@ -1217,7 +1224,7 @@ export class StudentTranscriptComponent {
   isActivity = isPassFail;
   englishSubject = subjectName;
   displaySubject(subject: TranscriptSubject): string { return subjectName(subject, this.activeTranscriptType() === 'bilingual'); }
-  selectedGpa(record: SchoolTranscript): number | null { return academicGpa(this.displayedYears(record).flatMap(year => year.grades)); }
+  selectedGpa(record: SchoolTranscript): number | null { return academicGpa(this.displayedYears(record).flatMap(year => year.grades), this.selectedSemester() !== 'semester2'); }
   selectedAverage(record: SchoolTranscript): number | null {
     const years = this.displayedYears(record);
     return years.length && years.every(year => year.averageScore != null)
@@ -1241,8 +1248,9 @@ export class StudentTranscriptComponent {
   showOverallAverage(record: SchoolTranscript): boolean { return this.displayedYears(record).every(year => showAverage(year, record)); }
   academicGpaBreakdown(record: SchoolTranscript): string {
     const annualGpas = this.displayedYears(record).flatMap(year => year.grades)
-      .filter(grade => Number(grade.gradeLevel) >= 9 && Number(grade.gradeLevel) <= 12 && grade.gpa != null)
-      .map(grade => grade.gpa!.toFixed(2));
+      .filter(grade => Number(grade.gradeLevel) >= 9 && Number(grade.gradeLevel) <= 12)
+      .map(grade => displayedGpa(grade, this.selectedSemester() !== 'semester2').value)
+      .filter((value): value is number => value != null).map(value => value.toFixed(2));
     return annualGpas.length ? `ROUND((${annualGpas.join(' + ')}) ÷ ${annualGpas.length}, 2) = ${this.formatGpa(this.selectedGpa(record))}` : this.t('transcript.notAvailable');
   }
 

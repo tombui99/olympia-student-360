@@ -23,7 +23,7 @@ public sealed class TranscriptRulesTests
         TranscriptSubjectDto[] subjects = [
             new() { SubjectCode = "math", YearAverage = 95, Credit = 1 },
             new() { SubjectCode = "english", YearAverage = 80, Credit = .5 },
-            new() { SubjectCode = "soccer", YearAverage = 20, Credit = 1 }];
+            new() { SubjectCode = "service-learning", YearAverage = 20, Credit = 1 }];
         Assert.Equal(4.03, TranscriptRules.AnnualGpa(subjects));
         subjects[1].YearAverage = null;
         Assert.Null(TranscriptRules.AnnualGpa(subjects));
@@ -53,8 +53,33 @@ public sealed class TranscriptRulesTests
     [InlineData("2627 Academic English 12E1.1", "12", "12")]
     [InlineData("Math", "10", "10")]
     [InlineData("Math", null, null)]
+    [InlineData("2627 Lịch sử/History 11QT", "10", "11")]
+    [InlineData("Business Ethics 11MP", null, "11")]
     public void HistoricalGradeUsesClassEvidenceAndNeverTheCurrentStudentGrade(string name, string? courseGrade, string? expected) =>
         Assert.Equal(expected, TranscriptRules.HistoricalGrade(name, null, courseGrade));
+
+    [Fact]
+    public void AllNumericArtsAndSportsContributeToGpaAndConfirmedHalfYearCoursesKeepTheirResult()
+    {
+        foreach (var code in new[] { "basketball", "soccer", "volleyball", "physical-education", "music", "piano", "guitar", "graphic-design", "gym", "choir", "fine-arts" })
+        {
+            Assert.False(TranscriptRules.IsPassFail(code));
+            Assert.Equal(3.7, TranscriptRules.AnnualGpa([new() { SubjectCode = code, YearAverage = 80, Credit = 1 }]));
+        }
+        var elective = new TranscriptSubjectDto { SubjectCode = "ielts", Semester1Final = 90, Credit = .5 };
+        Assert.Equal(90, TranscriptRules.AnnualResult(elective));
+        Assert.Equal(4, TranscriptRules.AnnualGpa([elective]));
+        Assert.Equal(.5, TranscriptRules.DefaultCredit([(new DateTime(2026, 8, 1), new DateTime(2027, 1, 15))]));
+        Assert.Equal(1, TranscriptRules.DefaultCredit([(null, null)]));
+        Assert.Equal(1, TranscriptRules.DefaultCredit([(new DateTime(2026, 8, 1), new DateTime(2027, 6, 15))]));
+        Assert.Equal(.5, TranscriptRules.DefaultCredit([], "ielts", null, 80, 80));
+        Assert.Equal(.5, TranscriptRules.DefaultCredit([], "entrepreneurship", 90, null, 90));
+        Assert.Equal(1, TranscriptRules.DefaultCredit([], "ielts", 90, null, null));
+        Assert.Equal(1, TranscriptRules.DefaultCredit([], "ielts", 90, 90, 90));
+        Assert.Equal(1, TranscriptRules.DefaultCredit([], "math", 90, null, 90));
+        Assert.Equal("11", TranscriptRules.CohortGrade(["11", "11", "11", "10"]));
+        Assert.Null(TranscriptRules.CohortGrade(["10", "11"]));
+    }
 
     [Theory]
     [InlineData("Phan Anh", "Anh Phan")]

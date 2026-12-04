@@ -501,18 +501,18 @@ internal sealed class SisHandler(Func<HttpRequestMessage, CancellationToken, Tas
 internal static class SisFixtures
 {
     internal const string Watermark = "2026-11-01T08:00:00+07:00";
-    internal static SisEtlOptions Options(bool timetable = false, bool allowEmpty = false, string? schoolYearId = null, bool health = false, bool grades = false, bool bus = false) => new()
+    internal static SisEtlOptions Options(bool timetable = false, bool allowEmpty = false, string? schoolYearId = null, bool health = false, bool grades = false, bool bus = false, bool courses = false) => new()
     {
         BaseUri = new Uri("https://sis.test/"), ClientId = "test-client", ClientSecret = "test-secret",
         RequestIntervalMilliseconds = 0,
         Resources = ["schools", "students", .. health ? new[] { "health/visits" } : [],
             .. timetable ? new[] { "timetable" } : [], .. grades ? new[] { "gradebooks" } : [],
-            .. bus ? new[] { "bus/attendances" } : []],
+            .. bus ? new[] { "bus/attendances" } : [], .. courses ? new[] { "courses" } : []],
         FromDate = new DateOnly(2026, 11, 1), ToDate = new DateOnly(2026, 11, 30), AllowEmptyStudents = allowEmpty,
         SchoolYearIds = schoolYearId is null ? [] : [schoolYearId]
     };
     internal static HttpResponseMessage Token() => Json(new
-    { access_token = "test-token", token_type = "Bearer", expires_in = 3600, scope = "catalog.read students.read timetable.read health-visits.read gradebooks.read bus.read" });
+    { access_token = "test-token", token_type = "Bearer", expires_in = 3600, scope = "catalog.read students.read courses.read timetable.read health-visits.read gradebooks.read bus.read" });
     internal static HttpResponseMessage Page(object[] records, bool more = false, string? cursor = null, string watermark = Watermark) => Json(new
     { data = records, meta = new { has_more = more, next_cursor = cursor, watermark, api_version = "1.0" } });
     private static HttpResponseMessage Json(object value) => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(value)) };
@@ -536,7 +536,7 @@ internal static class SisFixtures
     internal static HttpClient Http(object[] students, string watermark = Watermark, bool failSecondPage = false,
         object[]? timetable = null, bool failTimetable = false, List<string>? queries = null, object[]? healthVisits = null,
         object[]? gradebooks = null, List<string>? gradeQueries = null, object[]? busAttendances = null,
-        List<string>? busQueries = null, bool failBus = false) => new(new SisHandler((request, _) =>
+        List<string>? busQueries = null, bool failBus = false, object[]? courses = null) => new(new SisHandler((request, _) =>
     {
         var path = request.RequestUri!.AbsolutePath;
         var query = request.RequestUri.Query;
@@ -563,6 +563,7 @@ internal static class SisFixtures
             return Task.FromResult(Page(timetable ?? [], failTimetable, failTimetable ? "next" : null, watermark));
         }
         if (path.EndsWith("/health/visits")) return Task.FromResult(Page(healthVisits ?? [], watermark: watermark));
+        if (path.EndsWith("/courses")) return Task.FromResult(Page(courses ?? [], watermark: watermark));
         if (path.EndsWith("/bus/attendances"))
         {
             busQueries?.Add(query);

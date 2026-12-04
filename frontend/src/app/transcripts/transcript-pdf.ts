@@ -2,7 +2,7 @@ import { PDFDict, PDFDocument, PDFFont, PDFName, PDFNumber, PDFPage, PDFString, 
 import fontkit from '@pdf-lib/fontkit';
 import { formatTranscriptScore } from './grading-scale';
 import type { SchoolTranscript, SchoolTranscriptGrade, TranscriptSubject } from './transcripts.service';
-import { academicGpa, BILINGUAL_EVALUATIONS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibPredictionYear, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS } from './transcript-display';
+import { academicGpa, BILINGUAL_EVALUATIONS, bilingualSubjects, displayedGpa, formatBirthDate, ibPredictedTotalLabel, ibPredictionYear, ibSubjects, internationalStudentName, isPassFail, showAverage, subjectName, TRANSCRIPT_PERIODS, withTranscriptSubjects } from './transcript-display';
 
 export type TranscriptPdfFormat = 'bilingual' | 'bilingual-gpa' | 'international' | 'ib';
 
@@ -114,12 +114,12 @@ class TranscriptPdfRenderer {
     const excluded = options.excludedSubjectCodes?.map(code => code.trim().toLowerCase()) || [];
     const selectedYears = options.academicYears?.length ? new Set(options.academicYears) : null;
     this.grades = record.years.filter((year) => !selectedYears || selectedYears.has(year.academicYear))
-      .flatMap((year) => year.grades.map((grade) => ({
-        ...grade, academicYear: year.academicYear, showAverage: year.showAverage,
-        subjects: options.format === 'bilingual'
-          ? bilingualSubjects(grade.subjects, this.bilingualRecord(year.academicYear), excluded)
-          : grade.subjects.filter(subject => !excluded.includes(subject.subjectCode.toLowerCase())),
-      })))
+      .flatMap((year) => year.grades.map((grade) => {
+        const visible = withTranscriptSubjects(grade, grade.subjects.filter(subject => !excluded.includes(subject.subjectCode.toLowerCase())));
+        return { ...visible, academicYear: year.academicYear, showAverage: year.showAverage,
+          subjects: options.format === 'bilingual'
+            ? bilingualSubjects(visible.subjects, this.bilingualRecord(year.academicYear), excluded) : visible.subjects };
+      }))
       .sort((a, b) => Number(a.academicYear.slice(0, 4)) - Number(b.academicYear.slice(0, 4)) ||
         Number(a.gradeLevel) - Number(b.gradeLevel));
     if (!this.grades.length) throw new Error('No academic years selected for export.');
@@ -313,7 +313,7 @@ class TranscriptPdfRenderer {
     }
     if (gpaAtBottom) {
       this.text(page, 'GPA', centers[2] - 28, y + 2, size + .3, true);
-      this.text(page, block.grade.gpa?.toFixed(2) || '', centers[3] - 24, y + 2, size + .3, true);
+      this.text(page, displayedGpa(block.grade, this.options.semester !== 'semester2').value?.toFixed(2) || '', centers[3] - 24, y + 2, size + .3, true);
     }
   }
 
@@ -337,7 +337,7 @@ class TranscriptPdfRenderer {
           .map((grade) => Number(grade.gradeLevel)).filter((grade) => grade >= 9 && grade <= 12);
         const range = gradesWithGpa.length ? `G${Math.min(...gradesWithGpa)}-${Math.max(...gradesWithGpa)}` : 'G9-12';
         this.text(page, `Academic GPA (${range})`, 34, 617, 9.2);
-        this.text(page, academicGpa(this.grades)?.toFixed(2) || '', 164, 617, 9.2, true);
+        this.text(page, academicGpa(this.grades, this.options.semester !== 'semester2')?.toFixed(2) || '', 164, 617, 9.2, true);
         if (this.options.format === 'bilingual-gpa') this.gradingScale(page, 677);
         this.shortNotes(page, 638);
         this.signatures(page);

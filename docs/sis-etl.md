@@ -91,10 +91,10 @@ so current class memberships do not accumulate departed members. Attendance keys
 all other endpoint keys use `id`, following the vendor contract. IDs stay strings, including IDs larger
 than JavaScript's safe integer range. Unknown fields and enum values remain in JSON.
 
-Default resources are `schools,students,health/visits,gradebooks,bus/attendances`. They supply the current roster,
-student/parent contacts, health visits, primary transcripts and daily bus logs. Employees, classes, and courses are no longer
-fetched by default because the application has no SIS read models for those feeds. Previously fetched
-raw documents are retained as warehouse history and are not consumed by the application. All 15
+Default resources are `schools,students,courses,health/visits,gradebooks,bus/attendances`. They supply the current roster,
+student/parent contacts, the SIS subject catalogue for department permissions, health visits, primary transcripts and daily bus logs.
+Courses require `courses.read`; their subject references cover secondary subjects absent from primary gradebooks.
+Employees and homeroom classes are not fetched by default. Previously fetched raw documents remain as warehouse history. All 15
 adapters remain available for explicit future use through `SIS_RESOURCES`, using path names without
 `/api/v1/`, e.g. `bus/attendances`. Health visits require `health-visits.read` and gradebooks
 require `gradebooks.read`.
@@ -298,7 +298,7 @@ Optional production repository/environment variables:
 | `SIS_BASE_URL` | `https://data-sync-api.schoolonline.edu.vn` |
 | `SIS_SCHOOL_IDS` | Empty = all accessible schools |
 | `SIS_SCHOOL_YEAR_IDS` | Empty = discover current year(s) from `/schools` |
-| `SIS_RESOURCES` | `schools,students,health/visits,gradebooks,bus/attendances` |
+| `SIS_RESOURCES` | `schools,students,courses,health/visits,gradebooks,bus/attendances` |
 | `SIS_LOOKBACK_DAYS` | `31` |
 | `SIS_TIMETABLE_FUTURE_DAYS` | `14` |
 | `SIS_REQUEST_INTERVAL_MS` | `1100` |

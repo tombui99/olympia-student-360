@@ -27,7 +27,7 @@ public sealed class SisBusOptionsTests
         {
             requests++;
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(
-                """{"access_token":"test","token_type":"Bearer","expires_in":3600,"scope":"catalog.read students.read health-visits.read gradebooks.read"}""") });
+                """{"access_token":"test","token_type":"Bearer","expires_in":3600,"scope":"catalog.read students.read courses.read health-visits.read gradebooks.read"}""") });
         }));
         var error = await Assert.ThrowsAsync<SisApiException>(() => new SisApiClient(http, options).CheckScopesAsync(default));
         Assert.Contains("bus.read", error.Message);

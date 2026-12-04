@@ -26,6 +26,42 @@ const { LearningReviewReportComponent } = require('../src/app/reports/learning-r
 const { LearningReportsService } = require('../src/app/reports/learning-reports.service.ts');
 
 const language = { t: key => key, language: () => 'en' };
+
+test('homework class cells retain the displayed coefficient, threshold and period for details and export', async () => {
+  const requests = [], navigation = []; let exported;
+  const result = { aggregateAvailable: true, rows: [{ studentId: 1, name: 'Student', homeroom: '7H4', score: 90 }], totalCount: 1, page: 1, pageSize: 15 };
+  const injector = createEnvironmentInjector([
+    { provide: LanguageService, useValue: language },
+    { provide: ToastService, useValue: { error: message => assert.fail(message) } },
+    { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
+    { provide: Router, useValue: { navigate: (_, options) => { navigation.push(options.queryParams); return Promise.resolve(true); } } },
+    { provide: LearningReportsService, useValue: { run: query => { requests.push(structuredClone(query)); return of(result); } } },
+    { provide: ReportExcelExportService, useValue: { collectPages: async load => (await load(1, 1000)).items, download: async definition => { exported = definition; } } },
+  ]);
+  try {
+    const component = runInInjectionContext(injector, () => new LearningReviewReportComponent());
+    Object.assign(component, { reportKey: 'homework-achievement', academicYear: '2026-2027', term: 'hk1' });
+    Object.assign(component.query, { assessmentCategory: 'HS1.1', minScore: 80, month: 11 });
+    component.run();
+    component.query.minScore = 10; component.query.assessmentCategory = 'HS3';
+    component.openClass({ grade: '7', homeroom: '7H4' }, 20);
+    assert.equal(requests.at(-1).assessmentCategory, 'HS1.1');
+    assert.equal(requests.at(-1).minScore, 80);
+    assert.equal(requests.at(-1).detailSubjectId, 20);
+    assert.equal(requests.at(-1).homeroom, '7H4');
+    assert.equal(navigation.at(-1).lrDetailSubject, 20);
+    await component.exportExcel();
+    assert.equal(requests.at(-1).homeroom, '7H4');
+    assert.ok(exported.filters.some(filter => filter[1] === '7H4'));
+    component.query.assignmentGroupNames = ['HS3'];
+    component.selectCategory('HS1.2');
+    assert.deepEqual(component.query.assignmentGroupNames, []);
+    assert.equal(component.query.detailSubjectId, null);
+    component.clearClass();
+    assert.equal(requests.at(-1).detailSubjectId, null);
+    assert.equal(requests.at(-1).minScore, 80);
+  } finally { injector.destroy(); }
+});
 for (const [Component, Service, key, prefix] of [
   [ScoreReportComponent, ScoreReportsService, 'subject-assessment-average', 'score'],
   [LeadershipReportComponent, LeadershipReportsService, 'school-assessment-results', 'lead'],

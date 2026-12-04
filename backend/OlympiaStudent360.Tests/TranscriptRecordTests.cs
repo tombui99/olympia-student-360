@@ -76,7 +76,7 @@ public sealed partial class MySqlResilienceTests
         Assert.Null(current.Subjects[0].YearAverage);
         Assert.Null(current.Gpa);
         Assert.Equal(.7, current.Semester1Gpa);
-        Assert.Equal(3.7, record.OverallGpa);
+        Assert.Equal(2.2, record.OverallGpa); // Grade 11 annual GPA plus the current Grade 12 S1 GPA.
     }
 
     [MySqlFact]

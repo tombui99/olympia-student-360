@@ -18,10 +18,10 @@ public static class CanvasReportFilters
 {
     public static readonly string[] AssessmentCategories = ["all", "HS1", "HS1.1", "HS1.2", "HS1.3", "HS1.4", "HS2", "HS3", "GPA"];
     private static readonly Regex CoefficientGroupPattern = new(
-        @"(?<![a-z0-9])(?:hs|he[\s._-]*so)[\s._-]*([123])(?=$|[.\s/_-])",
+        @"(?<![a-z0-9])(?:hs|he[\s._-]*so)[\s._-]*([123])(?=$|[.,\s/_-])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex Hs1AssessmentPattern = new(
-        @"(?<![a-z0-9])(?:hs|he[\s._-]*so)[\s._-]*1\.([0-9]+)(?=$|[^a-z0-9.])",
+        @"(?<![a-z0-9])(?:hs|he[\s._-]*so)[\s._-]*1\s*[.,_]\s*([0-9]+)(?!\s*[.,_]\s*[0-9])(?=$|[^a-z0-9.])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
     private static readonly Regex GpaGroupPattern = new(
         @"(?<![a-z0-9])gpa(?=$|[^a-z0-9])",
@@ -64,7 +64,7 @@ public static class CanvasReportFilters
 
     private static string NormalizeGroupLabel(string groupName)
     {
-        var decomposed = groupName.Trim().Normalize(NormalizationForm.FormD);
+        var decomposed = groupName.Trim().Normalize(NormalizationForm.FormKD);
         var normalized = new StringBuilder(decomposed.Length);
         foreach (var character in decomposed)
         {

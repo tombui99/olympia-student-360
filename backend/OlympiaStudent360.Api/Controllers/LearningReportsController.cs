@@ -127,6 +127,22 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
         if (request.ReportKey == "grading-coverage")
             return Ok(await GradingCoverage(facts, request, pageSize, cancellationToken));
 
+        List<HomeworkSummarySubject>? summarySubjects = null;
+        List<HomeworkSummaryClass>? classSummary = null;
+        if (request.ReportKey == "homework-achievement")
+        {
+            if (!request.Export)
+                (summarySubjects, classSummary) = await HomeworkClassSummary.BuildAsync(db, access, facts, request, cancellationToken);
+            if (request.DetailSubjectId is { } subjectId)
+            {
+                var accountIds = await CanvasReportFilters.AccountAndDescendantIds(db, [subjectId], cancellationToken);
+                facts = facts.Where(item => item.Course.CanvasAccountId != null)
+                    .WhereMatchesAnyValue(item => item.Course.CanvasAccountId!.Value, accountIds);
+            }
+            if (request.Grade != null) facts = facts.Where(item => (item.Student.GradeLevel ?? item.Student.CanvasGradeLevel) == request.Grade);
+            if (request.Homeroom != null) facts = facts.Where(item => item.Student.Homeroom == request.Homeroom);
+        }
+
         var keys = request.ReportKey switch
         {
             "missing-frequency" => new[] { CanvasDashboardAggregateService.AssignmentsSubmitted,
@@ -181,7 +197,7 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
                 item.Grade, item.Homeroom, (int)item.Missing, (int)item.Submitted,
                 0, Round(score), Round(completion), "review");
         }).ToList();
-        return Ok(new LearningReportResult(rows, total, true, null, pageNumber, pageSize));
+        return Ok(new LearningReportResult(rows, total, true, null, pageNumber, pageSize, summarySubjects, classSummary));
     }
 
     private static async Task<LearningReportResult> GradingCoverage(
@@ -242,6 +258,8 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             return "Invalid assignment group selection.";
         if (CanvasReportFilters.CanonicalCategory(query.AssessmentCategory) is null)
             return "Unknown assessment category.";
+        if (query.DetailSubjectId is <= 0 || query.Grade != null && TeacherGradeLevels.Canonical(query.Grade) == null || query.Homeroom?.Length > 100)
+            return "Invalid class or subject selection.";
         if (query.MaxMissing is < 0 or > 1000 || query.MinScore is < 0 or > 100 ||
             query.MinCompletion is < 0 or > 100)
             return "Invalid report thresholds.";
@@ -270,6 +288,9 @@ public sealed record LearningReportQuery
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 15;
     public bool Export { get; init; }
+    public long? DetailSubjectId { get; init; }
+    public string? Grade { get; init; }
+    public string? Homeroom { get; init; }
 }
 
 public sealed record LearningCourseOption(long Id, string Name);
@@ -281,4 +302,5 @@ public sealed record LearningReportRow(int? StudentId, string? SisUserId, string
     string? Grade, string? Homeroom, int Missing, int Submitted, int Graded,
     double? Score, double? Rate, string Status);
 public sealed record LearningReportResult(List<LearningReportRow> Rows, int TotalCount,
-    bool AggregateAvailable, string? Notice, int Page, int PageSize);
+    bool AggregateAvailable, string? Notice, int Page, int PageSize,
+    List<HomeworkSummarySubject>? SummarySubjects = null, List<HomeworkSummaryClass>? ClassSummary = null);

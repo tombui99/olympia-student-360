@@ -7,7 +7,7 @@ import { LanguageService } from '../core/language/language.service';
 import { ToastService } from '../core/toast/toast.service';
 import {
   LearningAssignmentOption, LearningReportKey, LearningReportOptions,
-  LearningReportQuery, LearningReportResult, LearningReportsService,
+  LearningReportQuery, LearningReportResult, LearningReportsService, HomeworkSummaryClass,
 } from './learning-reports.service';
 import { SearchableMultiSelectComponent } from './searchable-multi-select.component';
 import { ReportExcelExportService, ReportExportLimitError } from './report-excel-export.service';
@@ -56,7 +56,7 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
           (selectedChange)="selectCourses($event)" />
         <label class="grid min-w-0 content-start gap-1 self-start text-sm font-semibold text-[#32124f]">
           {{ t('reports.leadership.assessmentCategory') }}
-          <select class="h-11 w-full min-w-0 max-w-full rounded-md border border-[#d8d0df] bg-white px-3 font-normal" name="assessmentCategory" [(ngModel)]="query.assessmentCategory">
+          <select class="h-11 w-full min-w-0 max-w-full rounded-md border border-[#d8d0df] bg-white px-3 font-normal" name="assessmentCategory" [ngModel]="query.assessmentCategory" (ngModelChange)="selectCategory($event)">
             @for (category of categoryChoices(); track category) {
               <option [value]="category">{{ t('reports.leadership.category.' + category) }}</option>
             }
@@ -91,6 +91,7 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
           </label>
         }
         @if (reportKey === 'homework-achievement') {
+          <p class="text-sm leading-6 text-[#65596d] sm:col-span-2 xl:col-span-3">{{ t('reports.learningReview.coefficientHelp') }}</p>
           <label class="grid content-start gap-1 self-start text-sm font-semibold text-[#32124f]">
             {{ t('reports.learningReview.minScore') }}
             <input class="h-11 rounded-md border border-[#d8d0df] bg-white px-3 font-normal" type="number" min="0" max="100" name="minScore" [(ngModel)]="query.minScore" />
@@ -131,6 +132,45 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
         } @else if (data.notice === 'select_assignments') {
           <p class="m-5 text-sm text-[#817589]">{{ t('reports.learningReview.chooseAssignments') }}</p>
         } @else {
+          @if (reportKey === 'homework-achievement' && data.classSummary; as classes) {
+            <section class="border-b border-[#eee8f1] p-5">
+              <h4 class="font-semibold text-[#32124f]">{{ t('reports.learningReview.classSummary') }}</h4>
+              <p class="mt-1 text-sm leading-6 text-[#65596d]">{{ t('reports.learningReview.classSummaryHelp') }}</p>
+              <div class="mt-4 overflow-x-auto">
+                <table class="w-full min-w-[600px] text-left text-sm">
+                  <thead class="bg-[#f5f0f7] text-[#5d486b]"><tr>
+                    <th scope="col" class="px-3 py-3">{{ t('reports.table.class') }}</th>
+                    @for (subject of data.summarySubjects; track subject.id) {
+                      <th scope="col" class="px-3 py-3">{{ subject.name }}</th>
+                    }
+                  </tr></thead>
+                  <tbody class="divide-y divide-[#eee8f1]">
+                    @for (row of classes; track row.grade + ':' + row.homeroom) {
+                      <tr><th scope="row" class="px-3 py-3 font-semibold text-[#32124f]">{{ row.homeroom || '—' }}</th>
+                        @for (cell of row.cells; track cell.subjectId) {
+                          <td class="px-3 py-3">
+                            @if (cell.students) {
+                              <button type="button" class="text-left font-semibold text-[#6d3a91] underline underline-offset-4 disabled:opacity-50"
+                                [disabled]="loading()" (click)="openClass(row, cell.subjectId)">
+                                {{ cell.achievedStudents }} / {{ cell.students }} ({{ number(cell.rate) }})
+                              </button>
+                              <span class="mt-1 block text-xs text-[#817589]">{{ t('reports.learningReview.scoredStudents') }}: {{ cell.scoredStudents }} / {{ cell.students }}</span>
+                            } @else { <span>—</span> }
+                          </td>
+                        }
+                      </tr>
+                    } @empty { <tr><td class="px-3 py-4" [attr.colspan]="(data.summarySubjects?.length || 0) + 1">{{ t('reports.noData') }}</td></tr> }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
+          @if (appliedQuery?.detailSubjectId) {
+            <div class="flex flex-wrap items-center gap-3 px-5 pt-4 text-sm font-semibold text-[#32124f]">
+              <span>{{ appliedQuery?.homeroom || '—' }} · {{ detailSubjectName() }}</span>
+              <button type="button" class="text-[#6d3a91] underline" (click)="clearClass()" [disabled]="loading()">{{ t('reports.learningReview.allClasses') }}</button>
+            </div>
+          }
           <p class="px-5 py-3 text-sm font-semibold text-[#32124f]">{{ data.totalCount }} {{ t('reports.learningReview.results') }}</p>
           <div class="overflow-x-auto">
             <table class="w-full min-w-[780px] border-collapse text-left text-sm">
@@ -283,6 +323,24 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   selectGroups(values: Array<string | number>): void {
     this.query.assignmentGroupNames = values.map(String);
   }
+  selectCategory(category: LearningReportQuery['assessmentCategory']): void {
+    this.query.assessmentCategory = category;
+    this.query.assignmentGroupNames = [];
+    this.query.detailSubjectId = null; this.query.grade = null; this.query.homeroom = null;
+  }
+  openClass(row: HomeworkSummaryClass, subjectId: number): void {
+    if (!this.appliedQuery) return;
+    this.query = { ...structuredClone(this.appliedQuery), detailSubjectId: subjectId, grade: row.grade, homeroom: row.homeroom, page: 1 };
+    this.syncQueryToUrl(); this.fetchPage();
+  }
+  clearClass(): void {
+    if (!this.appliedQuery) return;
+    this.query = { ...structuredClone(this.appliedQuery), detailSubjectId: null, grade: null, homeroom: null, page: 1 };
+    this.syncQueryToUrl(); this.fetchPage();
+  }
+  detailSubjectName(): string {
+    return this.options()?.subaccounts.find(subject => subject.id === this.appliedQuery?.detailSubjectId)?.name || '';
+  }
   selectAssignments(values: Array<string | number>): void {
     this.query.assignmentIds = values.map(Number);
   }
@@ -388,6 +446,8 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
           [this.t('reports.learningReview.assignments'), assignmentNames.length ? assignmentNames.join(', ') : this.t('reports.learningReview.noAssignmentsSelected')],
           [this.t('reports.learningReview.maxMissing'), applied.maxMissing],
           [this.t('reports.learningReview.minScore'), applied.minScore],
+          [this.t('reports.table.class'), applied.homeroom || this.t('reports.learningReview.allClasses')],
+          [this.t('reports.leadership.subaccounts'), this.options()?.subaccounts.find(subject => subject.id === applied.detailSubjectId)?.name || '—'],
           [this.t('reports.learningReview.minRate'), applied.minCompletion],
         ],
         columns: [
@@ -462,6 +522,9 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
     query.minScore = this.numberFromUrl(params, 'lrMinScore', defaults.minScore, 0, 100);
     query.minCompletion = this.numberFromUrl(params, 'lrMinCompletion', defaults.minCompletion, 0, 100);
     query.page = this.numberFromUrl(params, 'lrPage', 1, 1, 100000, true);
+    query.detailSubjectId = this.idsFromUrl(params, 'lrDetailSubject', 1)[0] || null;
+    query.grade = /^(?:[1-9]|1[0-2])$/.test(params.get('lrGrade') || '') ? params.get('lrGrade') : null;
+    query.homeroom = params.get('lrClass')?.slice(0, 100) || null;
     return query;
   }
   private idsFromUrl(params: ParamMap, name: string, limit: number): number[] {
@@ -499,6 +562,9 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
         lrMinScore: this.query.minScore,
         lrMinCompletion: this.query.minCompletion,
         lrPage: this.query.page > 1 ? this.query.page : null,
+        lrDetailSubject: this.query.detailSubjectId || null,
+        lrGrade: this.query.grade || null,
+        lrClass: this.query.homeroom || null,
       },
       queryParamsHandling: 'merge',
       replaceUrl: true,

@@ -9,7 +9,7 @@ require.extensions['.ts'] = (loaded, filename) => loaded._compile(ts.transpileMo
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
 }).outputText, filename);
 const { buildStudentTranscriptPdf, TRANSCRIPT_LETTERHEADS } = require('../src/app/transcripts/transcript-pdf.ts');
-const { formatBirthDate } = require('../src/app/transcripts/transcript-display.ts');
+const { formatBirthDate, academicGpa, isPassFail, withTranscriptSubjects } = require('../src/app/transcripts/transcript-display.ts');
 const publicAssets = join(__dirname, '../public/assets');
 
 const subjects = [
@@ -244,11 +244,11 @@ test('GPA PDFs letter-grade Gym, Fine Arts and Choir and identify the Semester 1
     }
     assert.ok(calls.some(call => call.text === 'IELTS Prep Course'));
     assert.ok(calls.some(call => call.text === 'GPA (S1)'));
-    assert.equal(calls.filter(call => call.text === '3.32').length, 1, 'the term GPA appears only in the year header');
+    assert.equal(calls.filter(call => call.text === '3.43').length, 2, 'current-year GPA also contributes to Academic GPA');
     savePreview(`${format}-semester1`, bytes);
   }
   const { calls } = await rendered(record, { format: 'international', academicYears: ['2025-2026'], semester: 'semester2' });
-  assert.ok(calls.every(call => call.text !== 'GPA (S1)' && call.text !== '3.32'));
+  assert.ok(calls.every(call => call.text !== 'GPA (S1)' && call.text !== '3.43'));
 });
 
 test('bilingual PDF prints approved supplemental and evaluation marks in their periods', async () => {
@@ -323,8 +323,50 @@ test('a newer incomplete IB prediction set cannot reuse an older complete total'
 test('academic GPA in a filtered export uses the selected year only', async () => {
   const record = fixture();
   record.years[0].grades[0].gpa = 2.5;
+  record.years[0].grades[0].subjects = [{ ...record.years[0].grades[0].subjects[0], yearAverage: 75 }];
   const { calls } = await rendered(record, { format: 'international', academicYears: ['2022-2023'] });
   const standing = calls.find(call => call.text.startsWith('Academic GPA'));
-  assert.ok(calls.some(call => call.text === '2.50' && call.y === standing.y));
+  assert.ok(calls.some(call => call.text === '3.30' && call.y === standing.y));
   assert.ok(!calls.some(call => call.text === '3.64'));
+});
+
+test('all sports and arts retain letter grades in GPA PDFs while bilingual results remain pass/fail', async () => {
+  const record = fixture();
+  const grade = record.years[0].grades[0];
+  grade.subjects = ['basketball', 'soccer', 'piano', 'guitar', 'graphic-design', 'music', 'physical-education']
+    .map(subjectCode => ({ subjectCode, subject: subjectCode, semester1Final: 80, semester2Final: 80,
+      yearAverage: 80, credit: 1, courseNames: [], classScores: [] }));
+  for (const subject of grade.subjects) {
+    assert.equal(isPassFail(subject.subjectCode, false), false);
+    assert.equal(isPassFail(subject.subjectCode, true), true);
+  }
+  for (const format of ['bilingual-gpa', 'international', 'ib']) {
+    const { calls } = await rendered(record, { format, academicYears: ['2022-2023'] });
+    assert.ok(calls.some(call => call.text === 'A-'));
+    assert.ok(calls.every(call => call.text !== 'Pass'));
+    assert.ok(calls.some(call => call.text === '3.70'));
+  }
+  const bilingual = await rendered(record, { format: 'bilingual', academicYears: ['2022-2023'] });
+  assert.ok(bilingual.calls.some(call => call.text === 'Đạt/Passed'));
+  assert.ok(bilingual.calls.some(call => call.text === 'HIỆU TRƯỞNG/ PRINCIPAL'));
+});
+
+test('hidden subjects and confirmed half-year credits update annual and academic GPA together', async () => {
+  const record = fixture();
+  const grade = record.years[0].grades[0];
+  grade.subjects = [
+    { subjectCode: 'math', subject: 'Math', yearAverage: 95, credit: 1, courseNames: [], classScores: [] },
+    { subjectCode: 'ielts', subject: 'IELTS Prep Course', semester1Final: 80, credit: .5, courseNames: [], classScores: [] },
+    { subjectCode: 'personal-development', subject: 'Personal Development', yearAverage: 0, credit: 1, courseNames: [], classScores: [] },
+  ];
+  const visible = withTranscriptSubjects(grade, grade.subjects.slice(0, 2));
+  assert.equal(visible.gpa, 4.03);
+  assert.equal(visible.subjects[1].yearAverage, 80);
+  assert.equal(academicGpa([visible, { gradeLevel: '12', gpa: null, semester1Gpa: 3.7 }]), 3.87);
+  assert.equal(academicGpa([visible, { gradeLevel: '12', gpa: null, semester1Gpa: 3.7 }], false), 4.03);
+  const { calls } = await rendered(record, { format: 'international', academicYears: ['2022-2023'], excludedSubjectCodes: ['personal-development'] });
+  assert.ok(calls.some(call => call.text === '4.03'));
+  assert.ok(calls.every(call => call.text !== 'Personal Development'));
+  const elective = calls.find(call => call.text === 'IELTS Prep Course');
+  assert.equal(calls.filter(call => call.y === elective.y && call.text === 'A-').length, 2, 'half-year result appears in S1F and YR');
 });

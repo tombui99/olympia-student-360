@@ -9,9 +9,7 @@ public static partial class TranscriptRules
 {
     private static readonly HashSet<string> PassFailCodes = new(StringComparer.OrdinalIgnoreCase)
     {
-        "music", "physical-education", "service-learning", "cas", "basketball", "soccer",
-        "volleyball", "piano", "guitar", "drums", "traditional-musical-instruments", "vocal",
-        "graphic-design", "experiential-activities", "local-education"
+        "service-learning", "cas", "experiential-activities", "local-education"
     };
 
     public static bool IsPassFail(string code) => PassFailCodes.Contains(code);
@@ -26,8 +24,38 @@ public static partial class TranscriptRules
     public static double? AnnualGpa(IEnumerable<TranscriptSubjectDto> subjects)
     {
         var eligible = GpaSubjects(subjects).ToList();
-        return eligible.Any(subject => subject.YearAverage == null) ? null
-            : WeightedGpa(eligible.Select(subject => (subject.YearAverage!.Value, subject.Credit)));
+        var results = eligible.Select(subject => AnnualResult(subject)).ToList();
+        return results.Any(score => score == null) ? null
+            : WeightedGpa(eligible.Zip(results, (subject, score) => (score!.Value, subject.Credit)));
+    }
+
+    // A confirmed half-year course has an annual result from its one taught semester.
+    // Full-year courses keep YR blank until both semesters are available.
+    public static double? AnnualResult(TranscriptSubjectDto subject) => subject.YearAverage ??
+        (subject.Credit == .5 ? subject.Semester1Final ?? subject.Semester2Final : null);
+
+    public static double DefaultCredit(IEnumerable<(DateTime? Start, DateTime? End)> coursePeriods,
+        string? subjectCode = null, double? semester1 = null, double? semester2 = null, double? completedAnnual = null)
+    {
+        // TOS confirmed these electives are half-year offerings in its 1 December review.
+        // Apply this only when a completed annual result confirms the single taught semester;
+        // a current year with S2 still pending retains its full-year default.
+        if (subjectCode is "ielts" or "entrepreneurship" && completedAnnual.HasValue &&
+            semester1.HasValue != semester2.HasValue) return .5;
+        var periods = coursePeriods.ToList();
+        if (periods.Count == 0 || periods.Any(period => period.Start == null || period.End == null || period.End <= period.Start)) return 1;
+        // Use the recorded offering duration, never the absence of a semester's marks.
+        return (periods.Max(period => period.End!.Value) - periods.Min(period => period.Start!.Value)).TotalDays <= 200 ? .5 : 1;
+    }
+
+    // Resolve one cohort per student's school year from distinct course evidence. A stray
+    // course in a different grade must not create an extra transcript grade or shift history.
+    public static string? CohortGrade(IEnumerable<string?> courseGrades)
+    {
+        var ranked = courseGrades.Where(grade => int.TryParse(grade, out var n) && n is >= 5 and <= 12)
+            .GroupBy(grade => grade).OrderByDescending(group => group.Count()).ToList();
+        return ranked.Count == 0 || ranked.Count > 1 && ranked[0].Count() == ranked[1].Count()
+            ? null : ranked[0].Key;
     }
 
     public static double? Semester1Gpa(IEnumerable<TranscriptSubjectDto> subjects) =>
@@ -138,7 +166,7 @@ public static partial class TranscriptRules
         (value.Length <= 60 && !value.Any(char.IsControl));
 
     private static bool ValidCode(string? code) => code != null && SubjectCodePattern().IsMatch(code);
-    [GeneratedRegex(@"(?<![a-z0-9])(?<grade>1[0-2]|[1-9])[a-z]{1,3}\d{1,2}(?:\.\d+)?(?![a-z0-9])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![a-z0-9])(?<grade>1[0-2]|[1-9])(?:[a-z]{1,3}\d{1,2}(?:\.\d+)?|qt|mp)(?![a-z0-9])", RegexOptions.IgnoreCase)]
     private static partial Regex ClassPattern();
     [GeneratedRegex(@"^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$")]
     private static partial Regex SubjectCodePattern();
