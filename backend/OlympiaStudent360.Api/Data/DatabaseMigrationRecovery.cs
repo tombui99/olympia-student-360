@@ -32,7 +32,8 @@ public static class DatabaseMigrationRecovery
         "20261106073751_CoverCanvasDashboardMonthlyTotals",
         "20261116164548_IndexSisTranscriptStudent",
         "20261117091700_BlockUnlinkedMicrosoftSignIn",
-        "20261130100054_AddStudent360ReviewFeatures"
+        "20261130100054_AddStudent360ReviewFeatures",
+        "20261207161912_AddSubjectAccessOrganization"
     ];
 
     private static readonly string[] LearningReportTables =

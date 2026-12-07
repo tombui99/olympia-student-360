@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
+using System.Text.Json;
 using OlympiaStudent360.Api.Core.DTOs;
 using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Core.Services;
@@ -41,6 +42,7 @@ public sealed class UserAccessController(
         {
             AvailableScopes = TeacherAccessScopes.Values.ToList(),
             AvailableSubjects = availableSubjects,
+            SubjectOrganization = await LoadSubjectOrganization(availableSubjects),
             AvailableSchoolLevels = TeacherSchoolLevels.Values.ToList(),
             AvailableGradeLevels = TeacherGradeLevels.Values.ToList(),
             AvailableHomerooms = await context.StudentProfiles.AsNoTracking().CurrentRoster(context)
@@ -166,6 +168,37 @@ public sealed class UserAccessController(
             SchoolLevels = scopes.Contains(TeacherAccessScopes.SchoolLevel) || scopes.Contains(TeacherAccessScopes.DepartmentDeputy) ? schoolLevels : [],
             GradeLevels = scopes.Contains(TeacherAccessScopes.Grade) ? gradeLevels : []
         });
+    }
+
+    [HttpPut("subject-organization")]
+    public async Task<ActionResult<SubjectOrganizationDto>> UpdateSubjectOrganization(
+        [FromBody] SubjectOrganizationDto model)
+    {
+        var available = await SubjectOptions();
+        var keys = available.Select(subject => subject.Key).ToList();
+        var error = SubjectOrganizationRules.Validate(model, keys);
+        if (error != null) return BadRequest(new { Message = error });
+        var row = await context.SubjectAccessOrganizations.SingleAsync(item => item.Id == 1);
+        if (row.Revision != model.Revision)
+            return Conflict(new { Message = "The subject organization was changed by another administrator. Reload before saving again." });
+        var updated = SubjectOrganizationRules.Reconcile(model, keys);
+        updated.Revision++;
+        row.Revision = updated.Revision;
+        row.LayoutJson = JsonSerializer.Serialize(updated);
+        try { await context.SaveChangesAsync(); }
+        catch (DbUpdateConcurrencyException)
+        {
+            return Conflict(new { Message = "The subject organization was changed by another administrator. Reload before saving again." });
+        }
+        return Ok(updated);
+    }
+
+    private async Task<SubjectOrganizationDto> LoadSubjectOrganization(List<SubjectAccessOption> available)
+    {
+        var row = await context.SubjectAccessOrganizations.AsNoTracking().SingleAsync(item => item.Id == 1);
+        var model = JsonSerializer.Deserialize<SubjectOrganizationDto>(row.LayoutJson) ?? new();
+        model.Revision = row.Revision;
+        return SubjectOrganizationRules.Reconcile(model, available.Select(subject => subject.Key).ToList());
     }
 
     private async Task<List<SubjectAccessOption>> SubjectOptions()

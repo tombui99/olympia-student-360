@@ -13,12 +13,20 @@ public partial class AppDbContext
     public string AllowedAcademicGrades { get; set; } = ",";
 
     public DbSet<TeacherSubjectAccess> TeacherSubjectAccesses { get; set; }
+    public DbSet<SubjectAccessOrganization> SubjectAccessOrganizations { get; set; }
     public DbSet<MasterClass> MasterClasses { get; set; }
     public DbSet<MasterClassCourse> MasterClassCourses { get; set; }
     public DbSet<StudentHealthSurvey> StudentHealthSurveys { get; set; }
 
     private void ConfigureStudent360Review(ModelBuilder model)
     {
+        model.Entity<SubjectAccessOrganization>(row =>
+        {
+            row.Property(x => x.Id).ValueGeneratedNever();
+            row.Property(x => x.Revision).IsConcurrencyToken();
+            row.Property(x => x.LayoutJson).HasColumnType("longtext");
+            row.HasData(new SubjectAccessOrganization { Id = 1 });
+        });
         model.Entity<TeacherSubjectAccess>(row =>
         {
             row.Property(x => x.UserId).HasMaxLength(255);

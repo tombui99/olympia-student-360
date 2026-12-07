@@ -1,5 +1,13 @@
 namespace OlympiaStudent360.Api.Core.Entities;
 
+/// <summary>One shared, versioned arrangement of subjects for access administrators.</summary>
+public sealed class SubjectAccessOrganization
+{
+    public int Id { get; set; }
+    public int Revision { get; set; }
+    public string LayoutJson { get; set; } = "{}";
+}
+
 /// <summary>Explicit source subject identities assigned by an access administrator.</summary>
 public sealed class TeacherSubjectAccess : BaseEntity
 {

@@ -3713,6 +3713,32 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("StudentTranscriptRecords");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.SubjectAccessOrganization", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LayoutJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("SubjectAccessOrganizations");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = 1,
+                            LayoutJson = "{}",
+                            Revision = 0
+                        });
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.TeacherAccessGrant", b =>
                 {
                     b.Property<int>("Id")

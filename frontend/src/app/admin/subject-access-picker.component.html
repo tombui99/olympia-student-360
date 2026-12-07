@@ -1,0 +1,73 @@
+<section class="mt-6 overflow-hidden rounded-xl border border-[#ded7e4] bg-[#faf9fc]">
+  <div class="space-y-4 p-4 sm:p-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h4 class="font-semibold text-[#32124f]">{{ language.t('access.subjects') }}</h4>
+        <p class="mt-1 text-sm text-[#746a7c]">{{ language.t('access.subjectPickerHint') }}</p>
+      </div>
+      @if (canOrganize) {
+        <button type="button" class="rounded-md border border-[#d8d0df] bg-white px-3 py-2 text-xs font-semibold text-[#4b2070] hover:bg-[#f0ebf7]" (click)="organize.emit()">{{ language.t('access.organizeSubjects') }}</button>
+      }
+    </div>
+    <div class="grid gap-3 sm:grid-cols-[1fr_auto]">
+      <label class="block">
+        <span class="sr-only">{{ language.t('access.searchSubjects') }}</span>
+        <input type="search" class="w-full rounded-lg border border-[#d8d0df] bg-white px-3 py-2.5 text-sm focus:outline-[#5739ed]" [(ngModel)]="search" [placeholder]="language.t('access.searchSubjects')" />
+      </label>
+      <label class="block">
+        <span class="sr-only">{{ language.t('access.subjectGroup') }}</span>
+        <select class="w-full max-w-full rounded-lg border border-[#d8d0df] bg-white px-3 py-2.5 text-sm sm:max-w-52" [(ngModel)]="groupId">
+          <option value="*">{{ language.t('access.allGroups') }}</option>
+          @for (group of organization.groups; track group.id) { <option [value]="group.id">{{ group.name }}</option> }
+          <option value="">{{ language.t('access.ungrouped') }}</option>
+        </select>
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center justify-between gap-3 text-xs">
+      <p class="font-semibold text-[#4b2070]" role="status">{{ selectedSubjects.length }} / {{ subjects.length }} {{ language.t('access.subjectsSelected') }}</p>
+      <label class="flex cursor-pointer items-center gap-2 text-[#6f6877]">
+        <input type="checkbox" class="h-4 w-4 accent-[#5739ed]" [(ngModel)]="selectedOnly" />{{ language.t('access.showSelected') }}
+      </label>
+    </div>
+    <div class="flex flex-wrap items-center gap-3 border-t border-[#e7e1eb] pt-3 text-xs">
+      <span class="text-[#746a7c]">{{ visibleKeys.length }} {{ language.t('access.subjectsShown') }}</span>
+      <button type="button" class="font-semibold text-[#5739ed] hover:underline disabled:opacity-40" [disabled]="disabled || !visibleKeys.length" (click)="selectKeys(visibleKeys, true)">{{ language.t('access.selectShown') }}</button>
+      <button type="button" class="font-semibold text-[#746a7c] hover:underline disabled:opacity-40" [disabled]="disabled || !visibleKeys.length" (click)="selectKeys(visibleKeys, false)">{{ language.t('access.clearShown') }}</button>
+    </div>
+  </div>
+  <div class="max-h-[28rem] overflow-y-auto border-t border-[#e7e1eb] bg-white">
+    @for (group of sections; track group.id) {
+      <div>
+        <div class="sticky top-0 z-[1] flex items-center justify-between gap-3 border-b border-[#e7e1eb] bg-[#f5f2f9] px-4 py-3 sm:px-5">
+          <label class="flex min-w-0 cursor-pointer items-center gap-3 text-sm font-semibold text-[#32124f]">
+            <input type="checkbox" class="h-4 w-4 shrink-0 accent-[#5739ed]" [disabled]="disabled"
+              [checked]="countSelected(group.subjects) === group.subjects.length"
+              [indeterminate]="countSelected(group.subjects) > 0 && countSelected(group.subjects) < group.subjects.length"
+              [attr.aria-label]="language.t('access.selectShown') + ': ' + (group.name || language.t('access.ungrouped'))" (change)="toggleSection(group.subjects)" />
+            <span class="break-words">{{ group.name || language.t('access.ungrouped') }}</span>
+          </label>
+          <span class="shrink-0 text-xs text-[#746a7c]">{{ group.selectedCount }} / {{ group.subjectKeys.length }}</span>
+        </div>
+        <div class="grid gap-px bg-[#eee9f2] sm:grid-cols-2">
+          @for (subject of group.subjects; track subject.key) {
+            <label class="flex cursor-pointer items-start gap-3 bg-white px-4 py-3 text-sm hover:bg-[#faf8ff] sm:px-5" [class.bg-[#f0edff]]="selected.has(subject.key)">
+              <input type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-[#5739ed]" [checked]="selected.has(subject.key)" [disabled]="disabled" (change)="toggleSubject(subject.key)" />
+              <span class="min-w-0 break-words text-[#382b42]">{{ subject.name }}<span class="mt-0.5 block text-[10px] text-[#817389]">{{ subject.key }}</span></span>
+            </label>
+          }
+        </div>
+      </div>
+    } @empty { <p class="p-6 text-center text-sm text-[#746a7c]">{{ language.t(subjects.length ? 'access.noMatchingSubjects' : 'access.noSubjects') }}</p> }
+  </div>
+  @if (selectedSubjects.length) {
+    <details class="border-t border-[#e7e1eb] px-4 py-3 sm:px-5">
+      <summary class="cursor-pointer text-xs font-semibold text-[#4b2070]">{{ language.t('access.reviewSubjects') }} ({{ selectedSubjects.length }})</summary>
+      <div class="mt-3 flex max-h-40 flex-wrap gap-2 overflow-auto">
+        @for (subject of selectedSubjects; track subject.key) {
+          <button type="button" class="rounded-md border border-[#ddd4ee] bg-white px-2.5 py-1.5 text-left text-xs text-[#4b2070] disabled:opacity-50" [disabled]="disabled" [attr.aria-label]="language.t('access.removeSubject') + ': ' + subject.name" (click)="toggleSubject(subject.key)">{{ subject.name }} <span aria-hidden="true">×</span></button>
+        }
+      </div>
+    </details>
+  }
+  <p class="border-t border-[#e7e1eb] px-4 py-3 text-xs leading-5 text-[#746a7c] sm:px-5">{{ language.t('access.subjectsHint') }}</p>
+</section>

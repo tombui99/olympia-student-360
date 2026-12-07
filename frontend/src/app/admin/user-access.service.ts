@@ -16,12 +16,21 @@ export interface TeacherAccessUser {
 }
 
 export interface UserAccessManagement {
-  availableSubjects?: { key: string; name: string }[];
+  availableSubjects?: SubjectAccessOption[];
+  subjectOrganization?: SubjectOrganization;
   users: TeacherAccessUser[];
   availableScopes: string[];
   availableHomerooms: string[];
   availableSchoolLevels: string[];
   availableGradeLevels?: string[];
+}
+
+export interface SubjectAccessOption { key: string; name: string; }
+export interface SubjectGroup { id: string; name: string; subjectKeys: string[]; }
+export interface SubjectOrganization {
+  revision: number;
+  groups: SubjectGroup[];
+  ungroupedSubjectKeys: string[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -31,6 +40,10 @@ export class UserAccessService {
 
   load(): Observable<UserAccessManagement> {
     return this.http.get<UserAccessManagement>(`${this.basePath}/api/user-access`);
+  }
+
+  saveSubjectOrganization(organization: SubjectOrganization): Observable<SubjectOrganization> {
+    return this.http.put<SubjectOrganization>(`${this.basePath}/api/user-access/subject-organization`, organization);
   }
 
   update(userId: string, scopes: string[], homerooms: string[], schoolLevels: string[], gradeLevels: string[] = [], subjectKeys: string[] = []): Observable<TeacherAccessUser> {

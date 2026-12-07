@@ -5,7 +5,7 @@ const ts = require('typescript');
 require('@angular/compiler');
 const { createEnvironmentInjector, runInInjectionContext } = require('@angular/core');
 const { HttpClient } = require('@angular/common/http');
-const { of } = require('rxjs');
+const { of, Subject, throwError } = require('rxjs');
 require.extensions['.ts'] = (loaded, filename) => loaded._compile(ts.transpileModule(readFileSync(filename, 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, experimentalDecorators: true },
 }).outputText, filename);
@@ -13,6 +13,9 @@ const { UserAccessManagementComponent } = require('../src/app/admin/user-access-
 const { AccountManagementComponent } = require('../src/app/admin/account-management.component.ts');
 const { UserAccessService } = require('../src/app/admin/user-access.service.ts');
 const { BASE_PATH } = require('../src/app/api/variables.ts');
+const { SubjectAccessPickerComponent } = require('../src/app/admin/subject-access-picker.component.ts');
+const { SubjectOrganizationComponent } = require('../src/app/admin/subject-organization.component.ts');
+const { reconcileSubjectOrganization, moveSubjects, reorderSubject } = require('../src/app/admin/subject-organization.ts');
 
 const scopes = ['All', 'Academic', 'Health', 'Bus', 'Meals', 'Class', 'SchoolLevel', 'Grade'];
 const grades = Array.from({ length: 12 }, (_, index) => String(index + 1));
@@ -153,4 +156,149 @@ test('access editor grants and removes Meals through the access API without chan
     component.save();
     assert.deepEqual(requests[2].body.scopes, ['Meals']);
   } finally { injector.destroy(); }
+});
+
+const subjectOptions = [
+  { key: 'sis:math', name: 'Toán học' },
+  { key: 'sis:advanced', name: 'Toán nâng cao' },
+  { key: 'sis:literature', name: 'Ngữ văn' },
+  { key: 'sis:english', name: 'Tiếng Anh' },
+];
+const organization = { revision: 2, groups: [
+  { id: 'math', name: 'Toán · Cô Lan', subjectKeys: ['sis:advanced', 'sis:math'] },
+  { id: 'languages', name: 'Ngôn ngữ', subjectKeys: ['sis:literature'] },
+], ungroupedSubjectKeys: ['sis:english'] };
+
+test('saved organization keeps manual order, retires missing subjects and appends newly synced subjects', () => {
+  const result = reconcileSubjectOrganization({ ...organization, ungroupedSubjectKeys: ['sis:retired'] }, subjectOptions);
+  assert.deepEqual(result.groups[0].subjectKeys, ['sis:advanced', 'sis:math']);
+  assert.deepEqual(result.ungroupedSubjectKeys, ['sis:english']);
+  assert.deepEqual(reconcileSubjectOrganization(result, subjectOptions), result);
+  assert.equal(result.revision, 2);
+});
+
+test('bulk organization moves preserve source order and numbered ordering clamps within a group', () => {
+  const moved = moveSubjects(organization, new Set(['sis:advanced', 'sis:math', 'sis:english']), 'languages');
+  assert.deepEqual(moved.groups[1].subjectKeys, ['sis:literature', 'sis:advanced', 'sis:math', 'sis:english']);
+  assert.deepEqual(moved.groups[0].subjectKeys, []);
+  assert.deepEqual(moved.ungroupedSubjectKeys, []);
+  const reordered = reorderSubject(moved, 'languages', 'sis:english', 1);
+  assert.deepEqual(reordered.groups[1].subjectKeys, ['sis:english', 'sis:literature', 'sis:advanced', 'sis:math']);
+  assert.deepEqual(reorderSubject(reordered, 'languages', 'sis:english', 999).groups[1].subjectKeys, moved.groups[1].subjectKeys);
+  assert.equal(moveSubjects(organization, new Set(['sis:math']), 'missing'), organization);
+  assert.equal(reorderSubject(organization, 'math', 'sis:math', NaN), organization);
+  assert.deepEqual(organization.groups[0].subjectKeys, ['sis:advanced', 'sis:math']);
+});
+
+test('subject picker searches Vietnamese names without accents and bulk selection touches shown subjects only', () => {
+  const picker = new SubjectAccessPickerComponent(language);
+  picker.subjects = subjectOptions;
+  picker.organization = organization;
+  picker.selected = new Set(['sis:english']);
+  picker.selectedChange.subscribe(keys => { picker.selected = keys; });
+  picker.search = 'toan';
+  assert.deepEqual(picker.visibleKeys, ['sis:advanced', 'sis:math']);
+  picker.toggleSection(picker.sections[0].subjects);
+  assert.deepEqual([...picker.selected], ['sis:english', 'sis:advanced', 'sis:math']);
+  picker.search = 'nang cao';
+  picker.selectKeys(picker.visibleKeys, false);
+  assert.deepEqual([...picker.selected], ['sis:english', 'sis:math']);
+  picker.search = '';
+  picker.groupId = 'languages';
+  assert.deepEqual(picker.visibleKeys, ['sis:literature']);
+  picker.selectedOnly = true;
+  assert.deepEqual(picker.visibleKeys, []);
+  assert.equal(picker.selectedSubjects.length, 2);
+  picker.disabled = true;
+  picker.toggleSubject('sis:literature');
+  assert.equal(picker.selected.has('sis:literature'), false);
+});
+
+test('removing an organization group preserves its subjects and saves layout without updating grants', () => {
+  const calls = [];
+  const editor = new SubjectOrganizationComponent({
+    saveSubjectOrganization: body => { calls.push(body); return of({ ...body, revision: body.revision + 1 }); },
+    update: () => { throw Error('Layout must never update access grants'); },
+  }, language);
+  editor.subjects = subjectOptions;
+  editor.organization = organization;
+  editor.ngOnChanges();
+  assert.equal(editor.dirty, false);
+  editor.removeGroup('math');
+  assert.deepEqual(editor.draft.ungroupedSubjectKeys, ['sis:english', 'sis:advanced', 'sis:math']);
+  assert.equal(editor.dirty, true);
+  let saved;
+  editor.saved.subscribe(value => { saved = value; });
+  editor.save();
+  assert.equal(calls.length, 1);
+  assert.equal(saved.revision, 3);
+  assert.equal(editor.dirty, false);
+  editor.ngOnChanges();
+  assert.equal(editor.success(), true);
+});
+
+test('layout save prevents double submission, preserves failed drafts and reports concurrent edits', () => {
+  const pending = new Subject();
+  let count = 0;
+  const editor = new SubjectOrganizationComponent({ saveSubjectOrganization: () => { count++; return pending; } }, language);
+  editor.subjects = subjectOptions;
+  editor.organization = organization;
+  editor.ngOnChanges();
+  editor.reorder('math', 'sis:math', 1);
+  editor.save(); editor.save();
+  assert.equal(count, 1);
+  pending.error({ status: 409 });
+  assert.equal(editor.saving(), false);
+  assert.equal(editor.error(), 'access.organizationConflict');
+  assert.equal(editor.dirty, true);
+  assert.deepEqual(editor.draft.groups[0].subjectKeys, ['sis:math', 'sis:advanced']);
+  editor.reset();
+  assert.equal(editor.dirty, false);
+});
+
+test('layout rejects empty or duplicate group names and retains drafts on network errors', () => {
+  let count = 0;
+  const editor = new SubjectOrganizationComponent({ saveSubjectOrganization: () => { count++; return throwError(() => ({ status: 503 })); } }, language);
+  editor.subjects = subjectOptions;
+  editor.organization = organization;
+  editor.ngOnChanges();
+  editor.renameGroup('languages', ''); editor.save();
+  assert.equal(count, 0);
+  assert.equal(editor.error(), 'access.groupNameError');
+  editor.renameGroup('languages', 'Toán · Cô Lan'); editor.save();
+  assert.equal(count, 0);
+  editor.renameGroup('languages', 'Languages'); editor.save();
+  assert.equal(count, 1);
+  assert.equal(editor.error(), 'access.organizationSaveError');
+  assert.equal(editor.draft.groups[1].name, 'Languages');
+});
+
+test('shared organization travels through a dedicated API and does not add any permission fields', () => {
+  let sent;
+  const injector = createEnvironmentInjector([
+    { provide: HttpClient, useValue: { put: (url, body) => { sent = { url, body }; return of(body); } } },
+    { provide: BASE_PATH, useValue: 'http://test' },
+  ]);
+  try {
+    runInInjectionContext(injector, () => new UserAccessService().saveSubjectOrganization(organization).subscribe());
+    assert.deepEqual(sent, { url: 'http://test/api/user-access/subject-organization', body: organization });
+  } finally { injector.destroy(); }
+});
+
+test('switching teachers asks before discarding unsaved subject choices', () => {
+  const component = new UserAccessManagementComponent({}, language);
+  component.selectUser({ ...teacher, subjectKeys: ['sis:math'] });
+  component.toggleSubject('sis:english');
+  const originalWindow = globalThis.window;
+  try {
+    globalThis.window = { confirm: () => false };
+    const other = { ...teacher, userId: 'other' };
+    component.requestSelectUser(other);
+    assert.equal(component.selectedUser().userId, 'teacher');
+    assert.equal(component.selectedSubjects().has('sis:english'), true);
+    globalThis.window.confirm = () => true;
+    component.requestSelectUser(other);
+    assert.equal(component.selectedUser().userId, 'other');
+    assert.equal(component.hasChanges(), false);
+  } finally { globalThis.window = originalWindow; }
 });

@@ -42,6 +42,7 @@ public class TeacherAccessUserDto
 
 public class UserAccessManagementDto
 {
+    public SubjectOrganizationDto SubjectOrganization { get; set; } = new();
     public List<SubjectAccessOption> AvailableSubjects { get; set; } = [];
     public List<TeacherAccessUserDto> Users { get; set; } = [];
     public List<string> AvailableScopes { get; set; } = [];
@@ -61,3 +62,17 @@ public class UpdateTeacherAccessDto
 }
 
 public sealed record SubjectAccessOption(string Key, string Name);
+
+public sealed class SubjectOrganizationDto
+{
+    public int Revision { get; set; }
+    public List<SubjectOrganizationGroupDto> Groups { get; set; } = [];
+    public List<string> UngroupedSubjectKeys { get; set; } = [];
+}
+
+public sealed class SubjectOrganizationGroupDto
+{
+    public string Id { get; set; } = "";
+    public string Name { get; set; } = "";
+    public List<string> SubjectKeys { get; set; } = [];
+}

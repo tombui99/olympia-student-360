@@ -3,6 +3,25 @@
 Department head/deputy subject restrictions and the separate UCC capability are documented in
 [the Student 360 review requirements](student360-review-requirements.md#department-permissions-and-ucc-it-04).
 
+In **User Access Management**, choose **Organize subjects / Sắp xếp môn học** to arrange the SIS
+subject catalogue before assigning department access. Create groups named after departments or
+people responsible, select related subjects and use **Move to group**. Use the arrows or enter a
+position number to order subjects within a group; group arrows change the order of entire groups.
+Save with **Save groups & order**, then return to access assignments. Removing a group returns
+its subjects to **Ungrouped subjects**. Newly synced subjects also appear there automatically.
+
+The shared arrangement is stored in the database for all access administrators. It never grants or
+revokes access. In the assignment screen, search subjects (Vietnamese accents are optional), filter
+by group, select or deselect the subjects currently shown, and review the selected subjects before
+saving the teacher's access. Group checkboxes apply to shown subjects, including during a search;
+hidden selections are retained. Selection counts show both the total and the count in each group.
+Unsaved access changes are flagged, and switching teachers requires confirming their discard.
+Concurrent organization saves return a conflict instead of overwriting another administrator's work.
+
+Migration `20261207161912_AddSubjectAccessOrganization` adds and seeds the shared layout table.
+Deploy the backend migration before using the organizer. The frontend hides the organizer when
+connected to an older backend and keeps subject assignment available as an ungrouped list.
+
 Both Account Management and User Access Management support assignments by class, grade or school level.
 Select **Grade / Khối** and one or more grades (1–12) to include students in every class of those grades.
 The server uses each student's SIS grade, falling back to Canvas grade only when the SIS grade is empty.

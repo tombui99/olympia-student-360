@@ -1,26 +1,39 @@
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../core/language/language.service';
-import { TeacherAccessUser, UserAccessService } from './user-access.service';
+import { SubjectOrganization, TeacherAccessUser, UserAccessService } from './user-access.service';
+import { SubjectAccessPickerComponent } from './subject-access-picker.component';
+import { SubjectOrganizationComponent } from './subject-organization.component';
+import { emptySubjectOrganization } from './subject-organization';
 
 @Component({
   selector: 'app-user-access-management',
-  imports: [FormsModule],
+  imports: [FormsModule, SubjectAccessPickerComponent, SubjectOrganizationComponent],
   template: `
     <section class="space-y-6">
-      <div>
+      <div class="flex flex-wrap items-start justify-between gap-4">
+        <div>
         <p class="text-sm uppercase tracking-[0.18em] text-[#8a6811]">{{ language.t('access.eyebrow') }}</p>
         <h2 class="mt-2 text-3xl font-semibold text-[#32124f]">{{ language.t('access.title') }}</h2>
         <p class="mt-2 max-w-3xl text-[#6f6877]">{{ language.t('access.description') }}</p>
+        </div>
+        @if (organizationSupported() && !organizing()) {
+          <button type="button" class="rounded-lg border border-[#cfc3df] bg-white px-4 py-3 text-sm font-semibold text-[#4b2070] hover:bg-[#f5f1f8] disabled:opacity-40" [disabled]="saving()" (click)="organizing.set(true)">{{ language.t('access.organizeSubjects') }}</button>
+        }
       </div>
 
       @if (error()) {
-        <p class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{{ error() }}</p>
+        <p role="alert" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">{{ error() }}</p>
       }
       @if (success()) {
-        <p class="rounded-md border border-[#d8ead0] bg-[#f5fff0] px-4 py-3 text-sm text-[#3f6f24]">{{ success() }}</p>
+        <p role="status" class="rounded-md border border-[#d8ead0] bg-[#f5fff0] px-4 py-3 text-sm text-[#3f6f24]">{{ success() }}</p>
       }
 
+      @if (loading()) {
+        <p role="status" class="rounded-xl border border-[#ded7e4] bg-white p-8 text-center text-sm text-[#746a7c]">{{ language.t('access.loading') }}</p>
+      } @else if (organizing()) {
+        <app-subject-organization [subjects]="subjects()" [organization]="subjectOrganization()" (saved)="subjectOrganization.set($event)" (close)="organizing.set(false)" />
+      } @else {
       <div class="grid min-h-[610px] overflow-hidden rounded-xl border border-[#ded7e4] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)] lg:grid-cols-[300px_1fr]">
         <aside class="border-b border-[#e7e1eb] bg-[#fbfafc] p-4 lg:border-b-0 lg:border-r">
           <label class="block">
@@ -36,7 +49,8 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
                 [class.text-white]="selectedUser()?.userId === user.userId"
                 [class.border-[#e0dae5]]="selectedUser()?.userId !== user.userId"
                 [class.hover:bg-[#f5f1f8]]="selectedUser()?.userId !== user.userId"
-                (click)="selectUser(user)">
+                [disabled]="saving()"
+                (click)="requestSelectUser(user)">
                 <span class="block truncate text-sm font-semibold leading-5" [title]="user.fullName">{{ user.fullName }}</span>
                 <span class="block truncate text-xs leading-4 opacity-75" [title]="user.email || user.username">{{ user.email || user.username }}</span>
               </button>
@@ -57,17 +71,24 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
           }
         </aside>
 
-        <main class="p-5 sm:p-7">
+        <main class="min-w-0 p-5 sm:p-7">
+          <fieldset class="min-w-0" [disabled]="saving()">
           @if (selectedUser(); as user) {
             <div class="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <h3 class="text-xl font-semibold text-[#23172e]">{{ language.t('access.assigned') }}</h3>
                 <p class="mt-1 text-sm text-[#716779]">{{ user.fullName }} · {{ selectedCount() }} {{ language.t('access.selected') }}</p>
               </div>
-              <button type="button" class="rounded-lg bg-[#5739ed] px-5 py-3 text-sm font-semibold text-white hover:bg-[#462bd2] disabled:opacity-60"
-                [disabled]="saving()" (click)="save()">
-                {{ saving() ? language.t('access.saving') : language.t('access.save') }}
-              </button>
+              <div class="flex flex-wrap items-center gap-3">
+                @if (hasChanges()) {
+                  <span class="text-xs font-semibold text-[#8a6811]">{{ language.t('access.unsavedAccess') }}</span>
+                  <button type="button" class="text-xs font-semibold text-[#746a7c] hover:underline" (click)="selectUser(user)">{{ language.t('access.discardOrganization') }}</button>
+                }
+                <button type="button" class="rounded-lg bg-[#5739ed] px-5 py-3 text-sm font-semibold text-white hover:bg-[#462bd2] disabled:opacity-60"
+                  [disabled]="saving() || !hasChanges()" (click)="save()">
+                  {{ saving() ? language.t('access.saving') : language.t('access.save') }}
+                </button>
+              </div>
             </div>
 
             <div class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -117,18 +138,8 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
               </section>
             }
             @if ((hasScope('DepartmentHead') || hasScope('DepartmentDeputy')) && !hasScope('All')) {
-              <section class="mt-6 rounded-xl border border-[#ded7e4] bg-[#faf9fc] p-5">
-                <h4 class="font-semibold text-[#32124f]">{{ language.t('access.subjects') }}</h4>
-                <p class="mt-1 text-sm text-[#746a7c]">{{ language.t('access.subjectsHint') }}</p>
-                <div class="mt-4 grid max-h-72 gap-2 overflow-auto sm:grid-cols-2">
-                  @for (subject of subjects(); track subject.key) {
-                    <label class="flex items-center gap-3 rounded-md border bg-white px-3 py-2 text-sm">
-                      <input type="checkbox" class="accent-[#4b2070]" [checked]="selectedSubjects().has(subject.key)" (change)="toggleSubject(subject.key)" />
-                      <span>{{ subject.name }}</span>
-                    </label>
-                  }
-                </div>
-              </section>
+              <app-subject-access-picker [subjects]="subjects()" [organization]="subjectOrganization()" [selected]="selectedSubjects()" [disabled]="saving()" [canOrganize]="organizationSupported()"
+                (selectedChange)="selectedSubjects.set($event); success.set(null)" (organize)="organizing.set(true)" />
             }
             @if ((hasScope('SchoolLevel') || hasScope('DepartmentDeputy')) && !hasScope('All')) {
               <section class="mt-6 rounded-xl border border-[#ded7e4] bg-[#faf9fc] p-5">
@@ -150,8 +161,10 @@ import { TeacherAccessUser, UserAccessService } from './user-access.service';
               <div><p class="text-lg font-semibold text-[#32124f]">{{ language.t('access.chooseTeacher') }}</p></div>
             </div>
           }
+          </fieldset>
         </main>
       </div>
+      }
     </section>
   `,
 })
@@ -167,6 +180,10 @@ export class UserAccessManagementComponent implements OnInit {
   readonly selectedSchoolLevels = signal(new Set<string>());
   readonly selectedGradeLevels = signal(new Set<string>());
   readonly subjects = signal<{key: string; name: string}[]>([]);
+  readonly subjectOrganization = signal<SubjectOrganization>(emptySubjectOrganization());
+  readonly organizationSupported = signal(false);
+  readonly organizing = signal(false);
+  readonly loading = signal(true);
   readonly selectedSubjects = signal(new Set<string>());
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
@@ -188,6 +205,14 @@ export class UserAccessManagementComponent implements OnInit {
   });
   readonly selectedCount = computed(() => this.selectedScopes().has('All')
     ? this.scopes().length : this.selectedScopes().size);
+  readonly hasChanges = computed(() => {
+    const user = this.selectedUser();
+    if (!user) return false;
+    const matches = (selected: Set<string>, saved: string[] = []) => selected.size === saved.length && saved.every(value => selected.has(value));
+    return !matches(this.selectedScopes(), user.scopes) || !matches(this.selectedHomerooms(), user.homerooms)
+      || !matches(this.selectedSchoolLevels(), user.schoolLevels) || !matches(this.selectedGradeLevels(), user.gradeLevels)
+      || !matches(this.selectedSubjects(), user.subjectKeys);
+  });
 
   constructor(private readonly accessService: UserAccessService, readonly language: LanguageService) {}
 
@@ -216,9 +241,12 @@ export class UserAccessManagementComponent implements OnInit {
         this.schoolLevels.set(data.availableSchoolLevels);
         this.gradeLevels.set(data.availableGradeLevels ?? []);
         this.subjects.set(data.availableSubjects ?? []);
+        this.subjectOrganization.set(data.subjectOrganization ?? emptySubjectOrganization());
+        this.organizationSupported.set(!!data.subjectOrganization);
+        this.loading.set(false);
         if (data.users.length) this.selectUser(data.users[0]);
       },
-      error: () => this.error.set(this.language.t('access.loadError')),
+      error: () => { this.error.set(this.language.t('access.loadError')); this.loading.set(false); },
     });
   }
 
@@ -231,6 +259,12 @@ export class UserAccessManagementComponent implements OnInit {
     this.selectedSubjects.set(new Set(user.subjectKeys ?? []));
     this.error.set(null);
     this.success.set(null);
+  }
+
+  requestSelectUser(user: TeacherAccessUser): void {
+    if (this.saving() || user.userId === this.selectedUser()?.userId) return;
+    if (this.hasChanges() && !window.confirm(this.language.t('access.confirmSwitchUser'))) return;
+    this.selectUser(user);
   }
 
   hasScope(scope: string): boolean { return this.selectedScopes().has(scope); }
@@ -276,6 +310,7 @@ export class UserAccessManagementComponent implements OnInit {
   }
 
   save(): void {
+    if (this.saving()) return;
     const user = this.selectedUser();
     if (!user || this.selectedScopes().size === 0) {
       this.error.set(this.language.t('access.selectOne'));
