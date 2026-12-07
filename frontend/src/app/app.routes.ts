@@ -4,6 +4,7 @@ import { adminGuard } from './core/auth/auth.guard';
 import { formManagerGuard } from './core/auth/auth.guard';
 import { accessManagerGuard, scopeGuard } from './core/auth/auth.guard';
 import { transcriptEditGuard } from './transcripts/transcript-edit';
+import { userGuideEditGuard } from './user-guide/user-guide-edit.guard';
 
 export const routes: Routes = [
   {
@@ -20,6 +21,11 @@ export const routes: Routes = [
       import('./main-layout/main-layout.component').then((m) => m.MainLayoutComponent),
     canActivate: [authGuard],
     children: [
+      {
+        path: 'user-guide',
+        loadComponent: () => import('./user-guide/user-guide.component').then(module => module.UserGuideComponent),
+        canDeactivate: [userGuideEditGuard],
+      },
       {
         path: 'dashboard',
         loadComponent: () =>

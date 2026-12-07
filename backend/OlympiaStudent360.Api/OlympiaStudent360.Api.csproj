@@ -30,6 +30,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="OlympiaStudent360.Tests" />
     <Content Include="Assets/olympia_logo.png" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="Assets/UserManual/*.json" />
   </ItemGroup>
 
   <ItemGroup>

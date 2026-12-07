@@ -86,6 +86,7 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     {
         base.OnModelCreating(modelBuilder);
         SisModelConfiguration.Configure(modelBuilder);
+        ConfigureUserManual(modelBuilder);
         ConfigureStudent360Review(modelBuilder);
         modelBuilder.Entity<ImportedReportChange>().Property(x => x.Areas).HasDefaultValue(ReportArea.All);
 

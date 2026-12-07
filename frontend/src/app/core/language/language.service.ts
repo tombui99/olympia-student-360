@@ -1,5 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 
 type Language = 'en' | 'vi';
 type Dictionary = Record<string, string>;
@@ -10,8 +11,10 @@ export class LanguageService {
   private readonly dictionaries = new Map<Language, Dictionary>();
   private readonly dictionarySignal = signal<Dictionary>({});
   private readonly languageSignal = signal<Language>(this.getInitialLanguage());
+  private readonly languageChanged = new Subject<Language>();
 
   readonly language = this.languageSignal.asReadonly();
+  readonly changes = this.languageChanged.asObservable();
 
   constructor(private readonly http: HttpClient) {
     this.use(this.languageSignal());
@@ -24,6 +27,7 @@ export class LanguageService {
     const cachedDictionary = this.dictionaries.get(language);
     if (cachedDictionary) {
       this.dictionarySignal.set(cachedDictionary);
+      this.languageChanged.next(language);
       return;
     }
 
@@ -38,6 +42,7 @@ export class LanguageService {
         this.dictionarySignal.set({});
       },
     });
+    this.languageChanged.next(language);
   }
 
   toggle() {

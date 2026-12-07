@@ -1,5 +1,31 @@
 @import "tailwindcss";
+@import "quill/dist/quill.snow.css";
 @source "./app";
+
+.guide-rich-text .ql-container { border: 0; font-family: inherit; font-size: 0.9375rem; }
+.guide-rich-text .ql-editor { min-height: 16rem; padding: 1.75rem; color: #51465d; line-height: 1.8; overflow-wrap: anywhere; }
+.guide-rich-text .ql-editor p { margin-bottom: 0.8rem; }
+.guide-rich-text .ql-editor h1,
+.guide-rich-text .ql-editor h2,
+.guide-rich-text .ql-editor h3 { margin: 1.4rem 0 0.65rem; font-weight: 650; color: #32124f; line-height: 1.4; }
+.guide-rich-text .ql-editor h1 { font-size: 1.65rem; }
+.guide-rich-text .ql-editor h2 { font-size: 1.25rem; }
+.guide-rich-text .ql-editor h3 { font-size: 1.1rem; }
+.guide-rich-text .ql-editor h2:first-child { margin-top: 0; }
+.guide-rich-text .ql-editor li { margin-block: 0.55rem; }
+.guide-rich-text .ql-editor a { color: #5739ed; text-decoration: underline; }
+.guide-rich-text .ql-editor blockquote { border-left: 3px solid #c6b5e1; padding: 0.25rem 1rem; background: #faf7fd; }
+.guide-rich-text-editing .ql-editor { min-height: 28rem; background: #fffefc; }
+.guide-rich-text .guide-toolbar { position: sticky; top: 0; z-index: 5; border: 0; border-bottom: 1px solid #e2dbe9; background: #faf9fc; padding: 0.75rem; }
+.guide-toolbar[hidden] { display: none !important; }
+.guide-rich-text .ql-snow .ql-picker.ql-header { width: 135px; }
+.guide-rich-text .ql-toolbar button:focus-visible,
+.guide-rich-text .ql-picker-label:focus-visible { outline: 2px solid #5739ed; outline-offset: 2px; }
+.guide-rich-text .ql-toolbar .guide-history { font-size: 20px; line-height: 1; color: #5739ed; }
+@media (max-width: 639px) {
+  .guide-rich-text .ql-editor { padding: 1rem; }
+  .guide-rich-text .ql-toolbar .ql-formats { margin-right: 0.5rem; margin-block: 0.25rem; }
+}
 
 :root {
   color-scheme: light;

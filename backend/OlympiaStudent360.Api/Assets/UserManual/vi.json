@@ -1,0 +1,900 @@
+[
+  {
+    "id": "getting-started",
+    "title": "Bắt đầu: lần đầu sử dụng",
+    "content": {
+      "ops": [
+        {
+          "insert": "Student 360 tập hợp thông tin học tập, sức khỏe và hoạt động của học sinh để cán bộ nhà trường tra cứu minh chứng, ghi nhận thành tích và phối hợp hỗ trợ. Hệ thống kết hợp dữ liệu nguồn của trường với thông tin do người dùng có quyền nhập.\n"
+        },
+        {
+          "insert": "Năm phút đầu tiên"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Đăng nhập bằng tài khoản nhà trường cấp. Nếu có đăng nhập Microsoft, dùng tài khoản trường đã được quản trị viên liên kết; đăng nhập không tự tạo tài khoản có quyền sử dụng."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Chọn EN hoặc VI ở đầu trang. Trên điện thoại, bấm nút menu để mở thanh điều hướng; trên máy tính có thể thu gọn thành biểu tượng."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mở Tổng quan, kiểm tra kỳ đang chọn và ngày cập nhật dữ liệu, sau đó mở Học sinh để tìm theo tên, mã SIS hoặc lớp."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mở hồ sơ học sinh, xem các mục được phân quyền và dùng Hành trình hỗ trợ khi cần theo dõi, can thiệp."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mở Hướng dẫn sử dụng ở cuối thanh điều hướng khi cần trợ giúp. Đổi mật khẩu tại cùng khu vực khi cần và đăng xuất trên máy dùng chung."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Thói quen sử dụng hằng ngày"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Chọn khoảng thời gian phù hợp, kiểm tra học sinh cần lưu ý hoặc được khen thưởng, mở minh chứng, ghi lại hướng xử lý đã thống nhất và theo dõi kết quả. Chỉ báo trên bảng tổng quan là cơ sở tìm hiểu thêm, không phải kết luận cuối cùng về học sinh.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "navigation-access",
+    "title": "Điều hướng và quyền truy cập",
+    "content": {
+      "ops": [
+        {
+          "insert": "Thanh điều hướng hiển thị các khu vực tài khoản được sử dụng. Menu, mục hoặc học sinh không xuất hiện có thể do phân quyền. Hướng dẫn này mô tả toàn bộ ứng dụng; đọc hướng dẫn không đồng nghĩa được cấp quyền vào mọi tính năng.\n"
+        },
+        {
+          "insert": "Quyền theo lớp, khối và cấp học giới hạn danh sách học sinh. Tiểu học gồm khối 1–4, THCS 5–8 và THPT 9–12. Các phạm vi học sinh được phân công thông thường được cộng gộp."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Trưởng bộ môn xem các môn SIS được phân công và lớp Canvas đối chiếu tương ứng ở các cấp. Phó bộ môn còn cần cấp học được phân công. Quyền lớp hoặc khối bổ sung không vượt qua giới hạn cấp học của phó bộ môn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Y tế, xe bus, suất ăn và hướng nghiệp UCC có quyền riêng. Người dùng giới hạn theo bộ môn không được xem không gian toàn trường, danh sách cảnh báo hoặc học bạ đầy đủ có thể tiết lộ môn khác."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Nếu thiếu dữ liệu dự kiến, nhờ người quản lý phân quyền của trường kiểm tra vai trò và phạm vi được giao. Sau khi đổi quyền, tải lại trang để cập nhật menu. Không dùng tài khoản của người khác.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "dashboard",
+    "title": "Tổng quan và ngày cập nhật",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Tổng quan và chọn năm học, học kỳ hoặc kỳ báo cáo trước khi so sánh số liệu. Các bộ lọc khác có thể gồm cấp học, khối, lớp, cơ sở và chương trình."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Đọc tên và đơn vị chỉ số: số học sinh, số bản ghi, tỷ lệ và điểm trung bình là các đại lượng khác nhau. Mở chi tiết hoặc hồ sơ học sinh để xem minh chứng."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Kiểm tra nhãn cập nhật SIS, Canvas và ERP. Đây là thời điểm nhập dữ liệu nguồn thành công gần nhất, hiển thị theo giờ Việt Nam. Một nguồn mới cập nhật không có nghĩa các nguồn khác cũng đã cập nhật."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Student 360 đọc kho dữ liệu và các bảng tổng hợp đã lưu. Mỗi lần mở trang không truy vấn trực tiếp toàn bộ số liệu từ Canvas hoặc SIS. Điều chỉnh tại nguồn xuất hiện sau đợt đồng bộ và làm mới báo cáo phù hợp.\n"
+        },
+        {
+          "insert": "Khi so sánh giữa các màn hình, giữ cùng kỳ, cùng nhóm học sinh và cùng định nghĩa chỉ số. Ô trống là chưa có dữ liệu hoặc chưa chấm theo ngữ cảnh; không tự coi là điểm 0.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "students",
+    "title": "Danh sách và hồ sơ học sinh",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Học sinh, tìm bằng thông tin nhận diện có sẵn và lọc theo khối/lớp. Kiểm tra đúng mã SIS trước khi chọn, nhất là khi học sinh trùng tên."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mục Tổng quan chứa thông tin chính của học sinh. Các mục khác tùy quyền gồm Phụ huynh, Học tập, Hỗ trợ, Hướng nghiệp, Hành vi, Dự án, Di chuyển và Sức khỏe."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Trong Phụ huynh, xem thông tin liên hệ và lưu ghi chú của trường tại nơi cho phép sửa. Thông tin liên hệ từ nguồn và ghi chú nhập trong ứng dụng có quyền sở hữu dữ liệu khác nhau."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "SIS quản lý danh sách học sinh như họ tên, lớp chính thức, khối và thông tin nhân thân. Sửa các trường này trên SIS rồi chờ đồng bộ. Ghi chú, hành động hỗ trợ và khảo sát sức khỏe được lưu riêng trong Student 360.\n"
+        },
+        {
+          "insert": "Nếu không tìm thấy học sinh, kiểm tra bộ lọc và quyền trước, rồi nhờ quản trị viên kiểm tra danh sách SIS hiện tại và liên kết định danh. Hồ sơ lịch sử có thể vẫn được lưu nhưng không thuộc danh sách đang học.\n"
+        },
+        {
+          "insert": "Khi hồ sơ có nút Tạo bản tổng hợp, mở để xem bản in tóm tắt tình trạng, hành vi gần đây, dự án và minh chứng học tập được phép. Kiểm tra ngày tạo và bản ghi gốc rồi dùng In hoặc Lưu thành PDF của trình duyệt. Bản tổng hợp hỗ trợ theo dõi, không phải học bạ chính thức.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "learning-gradebooks",
+    "title": "Học tập, sổ điểm bộ môn và Master Class",
+    "content": {
+      "ops": [
+        {
+          "insert": "Dữ liệu học tập được hiển thị"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Khối 1–4 dùng kết quả sổ điểm SIS. Các mục đánh giá giữ môn, học kỳ/giai đoạn, đợt đánh giá, điểm và nhận xét. Những mục khác nhau là minh chứng riêng; hồ sơ không tự gộp thành điểm tổng môn. Khối 5–12 dùng dữ liệu học tập Canvas.\n"
+        },
+        {
+          "insert": "Mở Sổ điểm bộ môn. Chọn môn, lớp Canvas cụ thể hoặc Master Class đã cấu hình. Có thể tìm trong danh sách theo tên lớp hoặc kỳ."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Lọc theo năm học, học kỳ, khối, lớp chủ nhiệm, nhóm bài/hệ số, bài tập, trạng thái, tháng hoặc tuần, rồi chạy báo cáo. Kiểm tra điểm/điểm tối đa, hạn nộp và giờ nộp."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Hạn nộp, kể cả hạn riêng cho học sinh, xác định tuần/tháng/học kỳ của sổ điểm. Số đã nộp bao gồm bài nộp muộn; bài được miễn tách riêng. Điểm 0 là điểm hợp lệ; bài chưa chấm để trống. HS1/HS2/HS3 theo quy tắc nhóm bài Canvas đã cấu hình.\n"
+        },
+        {
+          "insert": "Xuất Excel dùng bộ lọc của kết quả đang hiển thị và hỗ trợ tối đa 25.000 dòng chi tiết. Nếu đổi bộ lọc, chạy lại để xuất kết quả mới.\n"
+        },
+        {
+          "insert": "Master Class"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Quản trị viên và quản lý nhà trường có thể Cấu hình Master Class: đặt tên, chọn khối và các lớp Canvas thành phần. Sổ điểm có thể tổng hợp hoặc xem một lớp thành phần. Đây là nhóm phục vụ báo cáo, không đổi tên hoặc gộp lớp trên Canvas. Cần xác nhận cách ghép với nhà trường trước khi lưu.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "transcripts",
+    "title": "Học bạ và xuất PDF",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Học bạ và tìm học sinh. Để xem tổng hợp toàn trường, chọn năm học và khối trước, sau đó lọc và mở chi tiết. Tổng hợp SIS và học bạ nhà trường có phạm vi dữ liệu nguồn khác nhau."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Kiểm tra từng năm học, khối, môn, học kỳ, tín chỉ và kết quả. Chọn mẫu PDF phù hợp đang có và kiểm tra trước khi phát hành văn bản chính thức."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Người có quyền sửa có thể cập nhật tên trên học bạ, ngày tháng, ghi chú nhà trường, tín chỉ, cách hiển thị và các nhận xét song ngữ. Kết quả trường cũ và môn/kết quả IB có thể nhập tay hoặc theo mẫu Excel. Xem trước và xác nhận kết quả nhập rồi mới lưu.\n"
+        },
+        {
+          "insert": "Điểm và dự đoán IB do nhà trường cung cấp, không tự chuyển đổi từ phần trăm Canvas. Xác minh tên môn, mức học, ngày tháng, điểm dự đoán và điểm chính thức với bộ phận phụ trách. Không điền kết quả còn thiếu bằng giá trị suy đoán.\n"
+        },
+        {
+          "insert": "Các tùy chỉnh học bạ đã lưu tách biệt với kho Canvas và được giữ qua các đợt đồng bộ thông thường. Đọc kỹ xác nhận đặt lại/xóa vì có thể loại bỏ nội dung nhà trường đã nhập. Lưu hoặc hủy bản nháp trước khi rời trang.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "attention-support",
+    "title": "Cần lưu ý, khen thưởng và hỗ trợ",
+    "content": {
+      "ops": [
+        {
+          "insert": "Cần lưu ý và Khen thưởng dùng quy tắc phân loại toàn trường và kỳ học liên quan. Minh chứng có thể gồm điểm Canvas, hành vi đáng lưu ý hoặc tích cực và giới hạn ngoại lệ xe bus. Danh sách hỗ trợ ra quyết định, không phải chẩn đoán hay quyết định kỷ luật tự động.\n"
+        },
+        {
+          "insert": "Chọn kỳ và bộ lọc khối/lớp. Mở minh chứng và hồ sơ học sinh trước khi quyết định hướng xử lý."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Trong Hành trình hỗ trợ, ghi vấn đề, hành động, cán bộ phụ trách, nội dung theo dõi và trạng thái theo các trường hiện có. Ghi thông tin khách quan và nêu rõ nội dung cần xem lại."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Cập nhật hành động khi hoàn tất theo dõi và xem lịch sử hỗ trợ trong hồ sơ để phối hợp giữa cán bộ."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Quản trị viên và quản lý nhà trường có thể điều chỉnh thiết lập phân loại được cung cấp. Xác nhận ngưỡng thống nhất của nhà trường trước khi sửa vì quy tắc ảnh hưởng danh sách toàn trường.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "health",
+    "title": "Y tế, sức khỏe tinh thần và khảo sát",
+    "content": {
+      "ops": [
+        {
+          "insert": "Dữ liệu sức khỏe yêu cầu quyền y tế. Mở Phòng y tế hoặc mục Sức khỏe trong hồ sơ để xem bản ghi được phép. Lọc ngày, học sinh, lớp và các tiêu chí hiện có trước khi đánh giá tần suất đến phòng y tế.\n"
+        },
+        {
+          "insert": "Lượt khám nhập từ SIS chỉ đọc trong Student 360. Sửa lượt khám tại nguồn SIS. Định danh nguồn giữ các sự kiện riêng biệt ngay cả khi mô tả giống nhau.\n"
+        },
+        {
+          "insert": "Với khảo sát do trường thực hiện, mở mục sức khỏe của học sinh và nhập ngày khảo sát, tên/đợt, kết quả, khuyến nghị hoặc theo dõi. Lưu và kiểm tra người ghi cùng thời điểm cập nhật."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Hồ sơ sức khỏe tinh thần có khu vực riêng với chức năng nhập tay/Excel tùy màn hình. Ghi rõ ngày và quan sát khách quan; ghi nhận hoặc cảnh báo của phần mềm không thay thế đánh giá chuyên môn.\n"
+        },
+        {
+          "insert": "Báo cáo y tế gồm nhóm chẩn đoán, học sinh đến nhiều và chi tiết lượt khám. Chỉ chia sẻ thông tin sức khỏe nhận diện cá nhân theo quy trình của trường và bằng tài khoản có quyền.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "transport",
+    "title": "Nhật ký xe bus và ngoại lệ",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Quản lý xe bus. Nhật ký SIS mặc định hiển thị tuyến, chiều di chuyển, thông tin giờ dự kiến, giờ lên/xuống thực tế, người giám sát và ghi chú nếu nguồn có cung cấp. Các chuyến cũng xuất hiện trong mục Di chuyển của học sinh."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Lọc khoảng ngày và học sinh/lớp. Thời điểm còn thiếu được để trống; không mặc định ô trống chứng minh học sinh không đi xe."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Tab ngoại lệ nhập tay tách biệt với chuyến đi SIS thông thường. Ghi sự cố hoặc ngoại lệ an toàn qua công cụ nhập tay/Excel được cấp quyền; chuyến đi bình thường không tự thành vi phạm.\n"
+        },
+        {
+          "insert": "Liên kết chuyến đi dùng định danh học sinh SIS ổn định thay vì so tên. Nếu thiếu chuyến, nhờ quản trị dữ liệu kiểm tra định danh và phạm vi đồng bộ. Báo cáo có tổng hợp tuyến/chiều; ngoại lệ an toàn nhập tay vẫn có ý nghĩa báo cáo riêng.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "behaviours-projects",
+    "title": "Hành vi, dự án và nhập Excel",
+    "content": {
+      "ops": [
+        {
+          "insert": "Hành vi và Dự án lưu thông tin do nhà trường nhập. Dùng danh sách để làm việc với nhiều học sinh hoặc mở mục tương ứng trong hồ sơ. Quyền học tập và phạm vi học sinh vẫn được áp dụng.\n"
+        },
+        {
+          "insert": "Dùng Thêm bản ghi hoặc dòng nhập trực tiếp nếu có, chọn đúng học sinh từ danh sách tra cứu và điền ngày/loại hành vi/dự án bắt buộc. Lưu rồi kiểm tra bản ghi kết quả."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Để nhập nhiều bản ghi, mở Nhập Excel, tải mẫu hiện tại của khu vực, giữ cột và định dạng ngày yêu cầu, điền định danh học sinh ổn định. Xem lỗi kiểm tra và sửa tệp trước khi gửi."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Một số khu vực cho phép tùy chỉnh trường thông tin của trường. Sau khi đổi trường, dùng mẫu mới được tạo. Bản ghi nội bộ và bản ghi SIS có quy tắc sửa khác nhau; nhập Excel không phải cách ghi đè tùy ý lên dữ liệu nguồn SIS.\n"
+        },
+        {
+          "insert": "Ngày ghi nhận cần phản ánh thời điểm sự kiện xảy ra, không chỉ ngày nhập. Tránh gửi trùng và xác minh liên kết học sinh trước khi dùng dữ liệu để khen thưởng hoặc hỗ trợ.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "career",
+    "title": "Hướng nghiệp và hồ sơ UCC",
+    "content": {
+      "ops": [
+        {
+          "insert": "Hướng nghiệp được quản lý bằng quyền UCC riêng. Mở Hướng nghiệp từ thanh điều hướng hoặc mục Hướng nghiệp trong hồ sơ khi được cấp quyền. Quyền học tập đơn thuần không bao gồm khu vực này.\n"
+        },
+        {
+          "insert": "Tìm đúng học sinh và xem ghi nhận tư vấn, hồ sơ đại học/du học hiện có trước khi thêm mới."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Dùng các trường hiện có để ghi hoạt động/hồ sơ, ngày liên quan, trạng thái và ghi chú. Lưu và cập nhật khi có quyết định hoặc bước tiếp theo."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Xác minh thời hạn và yêu cầu tuyển sinh chính thức với bộ phận phụ trách. Lưu giữ tài liệu và chi tiết hồ sơ cá nhân trong phạm vi truy cập được trường phê duyệt.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "reports",
+    "title": "Báo cáo, bộ lọc và xuất dữ liệu",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Báo cáo và chọn nhóm theo quyền: Ban giám hiệu, chuyên môn, học tập, hỗ trợ, hành vi, sức khỏe tinh thần, y tế, suất ăn, dự án hoặc xe bus."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Chọn năm học và kỳ, rồi lọc khối/lớp/môn phù hợp. Chạy hoặc làm mới báo cáo khi màn hình yêu cầu. Đọc định nghĩa, nguồn và kỳ hiển thị trước khi so sánh."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Các màn hình toàn trường/bộ môn gồm điểm trung bình theo môn/khối, phân bố điểm, điểm lớp hiện tại, nhóm kết quả cao/thấp, mức tham gia, điểm bài đánh giá và kết quả lớp."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Nhóm học tập gồm chuyên cần học tập, lớp cần hỗ trợ, tần suất thiếu bài, kết quả bài tập, hoàn thành bài đọc và mức bao phủ chấm điểm. Y tế, suất ăn, hành vi, dự án và xe bus có định nghĩa và ngày nguồn riêng."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Mở dòng chi tiết khi có. Xuất Excel hoặc dùng tùy chọn in/xuất sau khi kiểm tra kết quả. Lưu tệp chứa dữ liệu học sinh tại nơi nhà trường cho phép."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Các báo cáo có thể dùng ngày tính kỳ, mẫu số hoặc thang điểm khác nhau. Báo cáo theo hạn bài tập không giống tổng hợp theo ngày hoạt động. Nhóm trống có thể do chưa nhập bản ghi trong phạm vi đang chọn, không nhất thiết là lỗi.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "meals",
+    "title": "Suất ăn học sinh và Coffee Shop",
+    "content": {
+      "ops": [
+        {
+          "insert": "Báo cáo suất ăn dùng tệp xuất ERP đã được nhập, không phải luồng căn tin trực tiếp. Quyền suất ăn tách biệt với học tập. Mở nhóm báo cáo Suất ăn, chọn kỳ và phạm vi học sinh được phép.\n"
+        },
+        {
+          "insert": "Các màn hình phân biệt đã đặt nhưng thiếu vé, đã đặt nhưng không ăn, ăn không đặt trước và tần suất mua Coffee Shop. Đọc định nghĩa trước khi diễn giải số lượng."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Kiểm tra ngày cập nhật ERP và phạm vi nguồn. Nếu thiếu dữ liệu, nhờ bộ phận phụ trách kiểm tra tệp xuất, kết quả nhập và đối chiếu học sinh. Tải lại trình duyệt không tự nhập tệp ERP mới.\n"
+        },
+        {
+          "insert": "ETL ERP kiểm tra dòng trong tệp, giữ thông tin nguồn, liên kết học sinh khi có căn cứ và tạo bảng tổng hợp. Bản ghi chưa khớp cần xác minh định danh; không mặc định tên giống nhau là cùng học sinh.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "workspace",
+    "title": "Không gian báo cáo, biểu đồ và tóm tắt AI",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Không gian làm việc và chọn của tôi hoặc Được chia sẻ. Tạo từ mẫu hoặc bắt đầu báo cáo tùy chỉnh theo các tùy chọn có sẵn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Chọn loại biểu đồ, biến chỉ số và bộ lọc học sinh/kỳ. Đọc công thức cùng trường nguồn của biến, kiểm tra biểu đồ và dữ liệu chi tiết. Lưu không gian để dùng lại cấu hình."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Điểm cuối kỳ Canvas, điểm hiện tại và phần trăm điểm bài đã chấm là các biến khác nhau. Điểm không có ngày nguồn phù hợp không tự tạo thành xu hướng tháng. Dùng định nghĩa biến thay vì mặc định mọi “điểm trung bình” là giống nhau.\n"
+        },
+        {
+          "insert": "Chỉ chia sẻ với người dùng trường cần sử dụng. Chia sẻ cấu hình không cấp thêm quyền xem dữ liệu học sinh."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Nếu tính năng tóm tắt AI được cấu hình, nó dùng chuỗi số liệu biểu đồ đã tổng hợp và lọc. Triển khai hiện tại không gửi các dòng chi tiết từng học sinh để tóm tắt này. Đối chiếu nội dung AI với biểu đồ; đây là công cụ hỗ trợ diễn giải và có thể sai.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "forms",
+    "title": "Biểu mẫu và phản hồi phụ huynh",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mở Biểu mẫu. Người có quyền quản lý biểu mẫu có thể tạo/sửa, đặt tên/hướng dẫn và cấu hình trường có sẵn. Xem trước và lưu trước khi chia sẻ."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Sao chép liên kết biểu mẫu công khai và gửi qua kênh trường cho phép. Người nhận dùng trang trả lời công khai; liên kết không cấp quyền vào ứng dụng dành cho cán bộ."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mở Phản hồi để xem nội dung và học sinh liên quan nếu đã liên kết. Xuất phản hồi khi cần và kiểm tra định danh trước khi xử lý."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Lưu trữ biểu mẫu khi cần ngừng sử dụng bên ngoài; khôi phục khi muốn thu thập trở lại. Đọc kỹ xác nhận khi xóa phản hồi. Không đưa thông tin nhạy cảm không cần thiết vào mô tả công khai.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "administration",
+    "title": "Tài khoản, phân quyền và quản trị",
+    "content": {
+      "ops": [
+        {
+          "insert": "Chức năng quản trị tùy vai trò. Quản lý tài khoản và lịch sử đồng bộ Canvas hiển thị cho Admin. Quản lý quyền truy cập dành cho Admin, Quản lý nhà trường và Hiệu trưởng. Chỉnh sửa hướng dẫn chỉ dành cho Admin và Quản lý nhà trường.\n"
+        },
+        {
+          "insert": "Trong Quản lý tài khoản, tìm hoặc tạo đúng người dùng, xác nhận vai trò và các thiết lập quyền được cung cấp rồi lưu. Chỉ liên kết Microsoft với định danh trường đã xác minh qua chức năng có sẵn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Trong Quản lý quyền truy cập, chọn giáo viên và phạm vi cần thiết. Quyền lớp, khối, cấp học hoặc bộ môn cần lựa chọn tương ứng. Lưu và đề nghị giáo viên tải lại menu."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Khi phân quyền bộ môn, mở Sắp xếp môn học, tạo nhóm theo bộ môn/người phụ trách và chuyển các môn SIS liên quan vào cùng nhóm. Dùng mũi tên/số thứ tự rồi lưu. Trở lại phân quyền, tìm/lọc, chọn môn đang hiển thị và kiểm tra số môn trước khi lưu quyền."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Sắp xếp môn chỉ đổi cách hiển thị, không cấp hoặc thu hồi quyền. Khi người khác đã lưu phiên bản mới hơn của cách sắp xếp hoặc hướng dẫn, hệ thống từ chối bản cũ. Tải phiên bản mới thay vì cố ghi đè liên tục.\n"
+        },
+        {
+          "insert": "Xem lịch sử Canvas để biết trạng thái, chế độ và thời gian chạy. SIS có trạng thái/mốc đồng bộ riêng cho đội kỹ thuật. Người dùng thông thường nên báo thiếu dữ liệu, không tự chạy tác vụ sửa chữa hoặc thay thế dữ liệu.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "data-pipeline",
+    "title": "Cách hoạt động: ETL và kho dữ liệu",
+    "content": {
+      "ops": [
+        {
+          "insert": "Hành trình dữ liệu"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Hệ thống nguồn → ETL → kho MySQL → bảng tổng hợp và API kiểm soát quyền → màn hình Student 360. Bản ghi do cán bộ nhập được lưu riêng trong cơ sở dữ liệu ứng dụng và kết hợp với nguồn để tạo màn hình theo quyền.\n"
+        },
+        {
+          "insert": "Trích xuất, chuyển đổi, nạp"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Trích xuất: các tác vụ .NET đọc API phân trang Canvas và SchoolOnline SIS. Tác vụ suất ăn ERP đọc tệp Excel được cung cấp. Trình duyệt không thực hiện ETL."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Chuyển đổi: kiểm tra định danh và quan hệ, liên kết học sinh bằng định danh ổn định được xác minh, giữ trường nguồn và ánh xạ bản ghi phù hợp vào bảng ứng dụng. Nhóm môn/lớp là quy tắc báo cáo ở bước sau, không viết lại dữ kiện Canvas."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Nạp: cập nhật/thêm theo định danh nguồn ổn định để chạy lại cập nhật bản ghi thay vì nhân đôi tùy ý. Giao dịch và khóa kho bảo vệ quá trình công bố; lần nhập hoàn tất ghi lịch sử và mốc tiến độ thành công."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Kho lưu những gì?"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Kho lưu tài khoản/cấp quản lý Canvas, lớp, phân lớp, bài tập, ghi danh, điểm và bài nộp. SIS lưu tài liệu nguồn cùng dữ liệu ánh xạ như danh sách học sinh, liên hệ phụ huynh, lượt khám, nhật ký bus và sổ điểm tiểu học. Nhập ERP lưu bản ghi nguồn và liên kết học sinh.\n"
+        },
+        {
+          "insert": "Tác vụ báo cáo tạo sẵn bảng chỉ số lớp/học sinh và bảng tổng hợp, giúp trang không phải quét mọi bài nộp mỗi lần mở. Nhập nguồn và làm mới tổng hợp là hai giai đoạn: nguồn có thể đã mới nhưng tổng hợp vẫn cần cập nhật.\n"
+        },
+        {
+          "insert": "Lịch chạy và phục hồi"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Mã nguồn cấu hình Canvas tăng dần hằng ngày lúc 17:00 và SIS lúc 02:30 giờ Việt Nam, với đối soát SIS đầy đủ hằng tuần. Lịch thực tế và phạm vi phụ thuộc cấu hình triển khai. ERP cần xuất/nhập tệp mới. Đội kỹ thuật cũng có thể chạy đối soát Canvas.\n"
+        },
+        {
+          "insert": "Watermark là mốc tiến độ thành công gần nhất; khoảng chồng lấn/chạy lại giúp bắt cập nhật muộn. Nhập nguồn thất bại không được tăng mốc thành công giả. Nếu tổng hợp báo cáo lỗi sau khi nhập nguồn đã lưu, đội kỹ thuật có thể dựng lại từ dữ liệu kho mà không tải lại toàn bộ nguồn.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "data-ownership",
+    "title": "Nguồn dữ liệu chuẩn và cách đọc kết quả",
+    "content": {
+      "ops": [
+        {
+          "insert": "SIS quản lý danh sách/thông tin chính thức, liên hệ phụ huynh nguồn, lượt khám, nhật ký chuyến đi và kết quả tiểu học. Canvas quản lý lớp, bài tập, điểm ghi danh và bài nộp gốc cho các màn hình học tập trung học được hỗ trợ."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Student 360 quản lý ghi chú cán bộ, hành động hỗ trợ, khảo sát, bản ghi hành vi/dự án/sức khỏe tinh thần/ngoại lệ di chuyển nội bộ, nội dung học bạ do trường nhập, cấu hình không gian/biểu mẫu, quyền, cách sắp môn và hướng dẫn này. ERP quản lý dữ kiện suất ăn/giao dịch được xuất."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Sửa nội bộ không ghi ngược lên Canvas hoặc SIS. Sửa lỗi thuộc nguồn trên hệ thống nguồn rồi kiểm tra đồng bộ thành công. Giữ nguyên định danh nguồn khi báo lỗi.\n"
+        },
+        {
+          "insert": "Danh sách hiện tại, ghi danh lịch sử, hạn nộp, ngày hoạt động bài nộp và ngày kết thúc kỳ chấm trả lời các câu hỏi khác nhau. Không suy khối lịch sử từ lớp hiện tại hoặc coi thiếu minh chứng là điểm 0. Dùng kỳ và thang điểm ghi trên báo cáo.\n"
+        },
+        {
+          "insert": "Đối chiếu môn theo cấu hình rõ ràng hoặc bộ quy tắc đã cấu hình. Môn SIS chưa khớp có thể chỉ có kết quả SIS, chưa có lớp Canvas. Master Class hay nhóm phân quyền không sửa lớp nguồn hoặc tự mở rộng quyền của người dùng.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "troubleshooting",
+    "title": "Xử lý vấn đề và yêu cầu trợ giúp",
+    "content": {
+      "ops": [
+        {
+          "insert": "Thiếu menu, học sinh hoặc kết quả"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Xóa từ khóa không cần thiết; kiểm tra năm, kỳ, khối, lớp, môn và bộ lọc chỉ hiện mục đã chọn. Xác nhận đang xem danh sách hiện tại hay kết quả lịch sử."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Nhờ người quản lý quyền kiểm tra vai trò/phạm vi. Tải lại sau khi đổi quyền. Với bộ môn, kiểm tra đúng môn SIS và cấp học của phó bộ môn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Kiểm tra ngày cập nhật đúng nguồn. Nhờ đội dữ liệu xác minh phạm vi nguồn, liên kết học sinh và trạng thái tổng hợp. Mở lại ứng dụng không ép chạy nhập nguồn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Lưu lỗi hoặc có người khác sửa cùng nội dung"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Giữ bản nháp, kiểm tra kết nối và thử lại nếu lỗi tạm thời. Xung đột phiên bản nghĩa là người khác đã lưu trước: sao chép nội dung chưa lưu quan trọng ra nơi khác, hủy/tải phiên bản mới rồi áp dụng lại. Bấm Lưu liên tục không giải quyết xung đột.\n"
+        },
+        {
+          "insert": "Cung cấp yêu cầu hỗ trợ rõ ràng"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Cung cấp trang, bộ lọc chính xác, mã học sinh/lớp SIS, kết quả mong đợi/thực tế, thời điểm cập nhật và ảnh phù hợp đã loại thông tin cá nhân không cần thiết. Không gửi mật khẩu, token API hay tệp xuất diện rộng. Đội kỹ thuật kiểm tra log/cấu hình; tác vụ sửa/thay dữ liệu không dành cho người dùng thông thường.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "maintaining-guide",
+    "title": "Chỉnh sửa và duy trì hướng dẫn",
+    "content": {
+      "ops": [
+        {
+          "insert": "Mọi người đã đăng nhập có thể đọc hướng dẫn từ cuối thanh điều hướng. Admin và Quản lý nhà trường có thể sửa. Tiếng Anh và tiếng Việt là hai tài liệu riêng; sửa một bản không tự dịch bản còn lại.\n"
+        },
+        {
+          "insert": "Chọn ngôn ngữ ở đầu ứng dụng rồi bấm Chỉnh sửa hướng dẫn. Chọn chủ đề, sửa tiêu đề và dùng thanh định dạng để tạo đề mục, nhấn mạnh, danh sách, trích dẫn và liên kết an toàn."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Thêm chủ đề hoặc đưa lên/xuống khi cần đổi cấu trúc. Xóa chủ đề chỉ xóa trong bản nháp; người đọc vẫn xem bản đã công bố cho đến khi lưu."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Xem trước bản nháp, đối chiếu hướng dẫn với ứng dụng thực tế rồi Lưu hướng dẫn. Phiên bản đã lưu dùng chung và hiển thị thông tin cập nhật. Hủy thay đổi khôi phục bản đã lưu gần nhất."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Cập nhật hướng dẫn khi tính năng hoặc cấu hình ETL thay đổi. Tránh ví dụ học sinh thật hoặc thông tin đăng nhập riêng trong nội dung dùng chung. Nếu người khác lưu trước, tải thay đổi của họ rồi mới chỉnh sửa và lưu tiếp.\n"
+        }
+      ]
+    }
+  }
+]

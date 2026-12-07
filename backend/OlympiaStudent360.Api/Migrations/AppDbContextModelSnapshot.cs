@@ -3889,6 +3889,46 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("TeacherSubjectAccesses");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.UserManual", b =>
+                {
+                    b.Property<string>("Language")
+                        .HasMaxLength(2)
+                        .HasColumnType("varchar(2)");
+
+                    b.Property<string>("ChaptersJson")
+                        .IsRequired()
+                        .HasColumnType("longtext");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasMaxLength(255)
+                        .HasColumnType("varchar(255)");
+
+                    b.HasKey("Language");
+
+                    b.ToTable("UserManuals");
+
+                    b.HasData(
+                        new
+                        {
+                            Language = "en",
+                            ChaptersJson = "[]",
+                            Revision = 0
+                        },
+                        new
+                        {
+                            Language = "vi",
+                            ChaptersJson = "[]",
+                            Revision = 0
+                        });
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.WorkspacePreference", b =>
                 {
                     b.Property<int>("Id")

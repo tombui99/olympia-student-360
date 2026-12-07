@@ -435,6 +435,30 @@ Swagger UI is available at:
 http://127.0.0.1:5279/swagger
 ```
 
+## In-app user guide
+
+The **User guide / Hướng dẫn sử dụng** link in the sidebar footer opens `/user-guide` for every
+signed-in user. It follows the app header's language selection and includes searchable topics,
+separate English and Vietnamese documents, and
+20 initial topics covering the current workflows, permissions, source ownership, ETL, warehouse,
+report materialisation, freshness and troubleshooting.
+
+Only **Admin** and **SchoolAdministration** can edit the guide. The built-in Quill editor supports
+headings, emphasis, lists, quotes, links and undo/redo. Editors can add, remove and reorder topics,
+preview drafts, and save the selected language for everyone. Navigation and browser closing protect
+unsaved drafts. The API enforces these roles independently of the edit button and returns `409` for
+stale revisions; users must reload and reconcile a conflicting draft.
+
+Migration `20261207164620_AddEditableUserManual` adds one `UserManuals` row per language. Initial
+content is embedded from `backend/OlympiaStudent360.Api/Assets/UserManual/{en,vi}.json` and shown
+until that language is first edited. Later deployments do not replace school-authored content.
+`GET /api/user-manual/{language}` returns the guide and edit capability; `PUT` stores validated,
+text-only Quill Delta content with allowlisted formatting and link schemes, plus update metadata.
+Arbitrary HTML and embedded media are not accepted. Guide edits do not participate in student ETL.
+
+Run `npm run test:guide` in `frontend` and the backend tests filtered by `UserManual` to verify the
+feature. Database/API and migration-recovery tests use the isolated `OLYMPIA_TEST_MYSQL` harness.
+
 ## Frontend Internationalization
 
 Translation dictionaries are stored in:

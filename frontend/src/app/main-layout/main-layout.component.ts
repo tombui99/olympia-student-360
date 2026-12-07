@@ -19,6 +19,7 @@ import {
   faHandHoldingHeart,
   faCompass,
   faKey,
+  faBookOpen,
 } from '@fortawesome/free-solid-svg-icons';
 import { IconDefinition } from '@fortawesome/fontawesome-svg-core';
 import { AuthenticationService } from '../core/auth/auth.service';
@@ -116,6 +117,15 @@ interface NavSection {
         </nav>
 
         <div class="sidebar-account mt-auto border-t border-white/15 pt-5">
+          <a routerLink="/user-guide" routerLinkActive="guide-link-active" ariaCurrentWhenActive="page"
+            class="guide-link mb-4 flex items-center gap-2 py-1 text-sm font-medium text-[#e4d6ef] underline decoration-white/40 underline-offset-4 transition hover:text-[#f3c246] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f3c246]"
+            [class.justify-center]="sidebarCollapsed()"
+            [attr.aria-label]="languageService.t('nav.userGuide')"
+            [attr.title]="sidebarCollapsed() ? languageService.t('nav.userGuide') : null"
+            (click)="closeMobileNavigation()">
+            <fa-icon [icon]="guideIcon" />
+            @if (!sidebarCollapsed()) { <span>{{ languageService.t('nav.userGuide') }}</span> }
+          </a>
           <div class="flex items-center gap-3" [class.justify-center]="sidebarCollapsed()">
             <div class="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#f3c246] text-sm font-bold text-[#32124f]">
               {{ userInitials() }}
@@ -308,6 +318,8 @@ interface NavSection {
       color: #241036;
     }
 
+    .guide-link-active { color: #f3c246; text-decoration-color: currentColor; }
+
     @media (min-width: 1024px) {
       .layout-shell {
         display: block;
@@ -389,6 +401,7 @@ export class MainLayoutComponent {
   readonly menuIcon = faBars;
   readonly signOutIcon = faRightFromBracket;
   readonly changePasswordIcon = faKey;
+  readonly guideIcon = faBookOpen;
   readonly navSections: NavSection[] = [
     {
       titleKey: 'navSection.overview',

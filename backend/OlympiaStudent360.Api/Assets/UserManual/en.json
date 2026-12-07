@@ -1,0 +1,900 @@
+[
+  {
+    "id": "getting-started",
+    "title": "Start here: your first visit",
+    "content": {
+      "ops": [
+        {
+          "insert": "Student 360 brings a student’s learning, wellbeing and school activities together so staff can find evidence, recognise achievement and coordinate support. It combines school source systems with records entered by authorised staff.\n"
+        },
+        {
+          "insert": "Your first five minutes"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Sign in with the account provided by the school. If Microsoft sign-in is offered, use the school account linked by an administrator; signing in does not automatically create an authorised account."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Choose EN or VI at the top of the screen. Open the sidebar with the menu button on a phone; on a computer you can collapse it to icons."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Open Dashboard, check the selected period and source update dates, then open Students and find a student by name, SIS code or class."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Open the student profile, review the sections you can access, and use Support journey when follow-up is needed."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Use User guide in the sidebar footer whenever you need help. Change your password from the same footer when appropriate and sign out on shared computers."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "A sensible daily routine"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Start with the relevant date range, inspect flagged or recognised students, open the underlying evidence, record the agreed follow-up and review it later. A dashboard signal is a reason to investigate, not a final judgement about a student.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "navigation-access",
+    "title": "Navigation and access permissions",
+    "content": {
+      "ops": [
+        {
+          "insert": "The sidebar lists the areas available to your account. Missing menus, sections or students can reflect your access assignments. This guide describes the whole app; reading it does not grant access to those features.\n"
+        },
+        {
+          "insert": "Class, grade and school-level access define which students you can see. Primary covers Grades 1–4, Lower Secondary 5–8 and Upper Secondary 9–12. Assigned populations normally add together."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Department heads see their assigned SIS subjects and matched Canvas courses across school levels. Department deputies also need assigned school levels. Extra class or grade grants cannot bypass that deputy boundary."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Health, bus, meals and UCC career guidance have separate capabilities. Department-scoped viewers do not receive whole-school workspaces, risk lists or full authored transcripts that would expose other subjects."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Ask the school’s access administrator to review your role and assignments if expected data is missing. After assignments change, reload the page to refresh navigation. Never borrow another person’s account.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "dashboard",
+    "title": "Dashboard and freshness indicators",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Dashboard and select the academic year, semester or available reporting period before comparing figures. Other filters may include school level, grade, class, campus and programme."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Read the metric label and unit: a student count, a record count, a percentage and an average describe different things. Open available details or a student profile to inspect evidence."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Check SIS, Canvas and ERP update badges. These describe the latest successful source imports, shown in Vietnam time. A fresh badge for one source does not mean every other source has also updated."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Student 360 reads its stored warehouse and reporting summaries. It does not request every figure live from Canvas or SIS when you open a page. A source correction appears after the relevant successful sync and report refresh.\n"
+        },
+        {
+          "insert": "Keep the same period, population and metric definition when comparing screens. Blank means unavailable or ungraded where indicated; it must not be treated as a numerical zero.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "students",
+    "title": "Students and the 360 profile",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Students, search by the available identifiers and narrow the list with grade/class filters. Select the correct student using the SIS identity, especially when names are similar."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Use Overview for the student’s main information. Other permitted sections include Parents, Learning, Support, Career guidance, Behaviours, Projects, Transport and Health & wellbeing."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "In Parents, review contact details and save school notes where editing is offered. Source contact details and locally authored notes have different ownership."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "SIS owns roster information such as names, official class, grade and demographics. Correct those fields in SIS and allow the next sync to bring them through. School-authored notes, support actions and health surveys are maintained separately in Student 360.\n"
+        },
+        {
+          "insert": "If a student is absent from the current list, check your filters and access first, then ask an administrator to verify the current SIS roster and identity linking. Historical records can remain stored without belonging to the current roster.\n"
+        },
+        {
+          "insert": "When Generate digest is available in the profile, open it for a printable summary of the student’s status, recent behaviours, projects and permitted learning evidence. Review its generation date and underlying records, then use Print or the browser’s Save as PDF option. A digest is a support summary, not an official transcript.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "learning-gradebooks",
+    "title": "Learning, subject gradebooks and Master Classes",
+    "content": {
+      "ops": [
+        {
+          "insert": "Which learning data is shown?"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Primary Grades 1–4 use SIS gradebook results. Assessment items retain their subject, semester/stage, round, mark and comment. Different items are separate evidence; the profile does not average them into an invented subject total. Grades 5–12 use Canvas learning data.\n"
+        },
+        {
+          "insert": "Open Subject gradebooks. Select a subject, a specific Canvas course or a configured Master Class. Search the selector by course name or term."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Narrow by academic year, semester, grade, homeroom, assignment group/coefficient, assignment, status, month or week, then run the report. Inspect score/possible points, due date and submission time."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "The due date, including student-specific overrides, determines the gradebook’s week/month/semester. Submitted counts include late work; excused work is separate. Zero is a valid score; ungraded results remain blank. HS1/HS2/HS3 follow configured Canvas assignment-group rules.\n"
+        },
+        {
+          "insert": "Excel export uses the filters of the displayed result and supports up to 25,000 detail rows. If you change filters, rerun before expecting the export to change.\n"
+        },
+        {
+          "insert": "Master Classes"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Admins and school administrators can use Configure Master Classes to name a group, set its grade and explicitly choose its Canvas child courses. The gradebook can combine them or show one child course. This is a reporting grouping: it does not rename or merge courses in Canvas. Confirm the mapping with the school before saving.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "transcripts",
+    "title": "Transcripts and official PDF exports",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Transcripts and search for a student. For school summaries, choose the academic year and grade first; then narrow the selection and open individual details. SIS summaries and school transcript views serve different source coverage."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Review each academic year, grade, subject, semester, credit and result. Select the appropriate available PDF format and inspect it before issuing an official document."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Authorised editors can maintain the official transcript name, dates, school notes, credits, display choices and bilingual narrative fields. Historical previous-school results and IB subjects/results can be entered or imported with the provided templates. Preview and confirm an import before saving.\n"
+        },
+        {
+          "insert": "IB results and predictions are school-authored information, not an automatic conversion from Canvas percentages. Verify official subject names, levels, dates, predictions and final marks with the responsible office. Do not fill missing source results with guessed values.\n"
+        },
+        {
+          "insert": "Saved transcript customisations are separate from the Canvas warehouse and survive normal source syncs. Read reset/clear confirmations carefully because they can remove school-authored customisations. Save or discard a draft before leaving.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "attention-support",
+    "title": "At-risk students, commendations and support",
+    "content": {
+      "ops": [
+        {
+          "insert": "At-risk students and Commendations use school-wide classification rules and the relevant academic period. Evidence can include Canvas averages, concerning or positive behaviours and bus exception limits. These lists are decision aids, not diagnoses or automatic disciplinary decisions.\n"
+        },
+        {
+          "insert": "Choose the period and available grade/class filters. Open a student’s evidence and profile before deciding the next step."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "In Support journey, record the concern, action, responsible staff, follow-up information and status using the available fields. Keep entries factual and explain what will be reviewed next."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Update the action when follow-up is completed and check the student profile’s support history for continuity between staff."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Admins and school administrators can adjust the exposed classification settings. Confirm the school’s agreed thresholds before changing them, since the rules affect school-wide lists.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "health",
+    "title": "Health visits, wellbeing and health surveys",
+    "content": {
+      "ops": [
+        {
+          "insert": "Health data requires health access. Open Health visits or the student profile’s Health & wellbeing section to review permitted records. Use date, student, class and other available filters before drawing conclusions about visit frequency.\n"
+        },
+        {
+          "insert": "Clinic visits imported from SIS are read-only in Student 360. Correct the visit at its SIS source. Source visit identities keep separate events separate even when descriptions look similar.\n"
+        },
+        {
+          "insert": "For a school-authored health survey, open the student’s wellbeing section and add the survey date, title/round, results and recommendations or follow-up. Save and check the recorded author/update time."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Mental health records use their own module and import/manual-entry controls where available. Maintain clear dates and factual observations; a recorded concern or app flag does not replace assessment by qualified staff.\n"
+        },
+        {
+          "insert": "Health reports include diagnosis patterns, frequent visitors and individual visit details. Share identifiable health information only through the school’s approved processes and permitted accounts.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "transport",
+    "title": "Bus trips and transport exceptions",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Bus management. The default SIS trip log shows source route, direction, expected boarding/alighting information, actual timestamps, monitor and notes when supplied. The same trips appear in the student’s Transport section."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Filter by date range and student/class. Missing timestamps remain blank; do not assume that a blank time proves a student missed the trip."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "The manual exception tab is separate from ordinary SIS trips. Record genuine transport incidents or safety exceptions through the authorised manual-entry/import tools; routine trips do not automatically become violations.\n"
+        },
+        {
+          "insert": "Trip links use stable SIS student identity rather than name matching. Ask the data administrator to check source identity and sync coverage if trips are missing. Reports offer route and direction summaries, while manual safety exceptions keep their own reporting meaning.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "behaviours-projects",
+    "title": "Behaviours, projects and Excel entry",
+    "content": {
+      "ops": [
+        {
+          "insert": "Behaviours and Projects contain school-authored student records. Use the list for cross-student work or open the corresponding student-profile section. Your academic and population permissions still apply.\n"
+        },
+        {
+          "insert": "Use Add record or the inline entry row where offered, select the correct student from the lookup, and complete the required date/type/project fields. Save and inspect the resulting record."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "For bulk entry, open Import Excel, download the current module template, keep the expected columns and date formats, and fill stable student identifiers. Preview validation errors and correct the file before submitting."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Some modules offer field customisation for school-specific information. Use the current generated template after changing fields. Imported local records and SIS-owned records have different edit rules; an import is not a general way to overwrite SIS source data.\n"
+        },
+        {
+          "insert": "Record dates describe when the event happened, not just when someone entered it. Avoid duplicate submissions and verify student links before using the data for recognition or support.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "career",
+    "title": "Career guidance and UCC records",
+    "content": {
+      "ops": [
+        {
+          "insert": "Career guidance is controlled by the separate UCC capability. Open the sidebar’s Career guidance page or the student’s Career section when available. Academic access by itself does not include this area.\n"
+        },
+        {
+          "insert": "Find the correct student and review existing guidance, university and overseas-study application records before adding another entry."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Use the available fields to record the activity/application, relevant dates, status and notes. Save changes and update them as decisions or next steps become known."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Verify official application deadlines and admissions requirements with the responsible office. Keep private student documents and application details within approved school access.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "reports",
+    "title": "Reports, filters and exports",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Reports and choose a report group: school leadership, subject leadership, learning, support, behaviour, wellbeing, health, meals, projects or bus, according to your permissions."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Set the academic year and period, then relevant grade/class/subject filters. Run or refresh the report when prompted. Read definitions and the displayed source/period before comparing results."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "School and subject views include subject/grade averages, score distributions, current course scores, high/low result lists, engagement, assessment averages and class results."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Learning views include diligence, classes needing support, missing-work frequency, homework achievement, reading completion and grading coverage. Health, meals, behaviour, projects and bus have their own definitions and source dates."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Inspect drill-down rows where offered. Export Excel or use the available print/export option after checking the displayed result. Keep downloaded student data within the school’s approved storage."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Different reports can use different date owners, denominators or grading scales. An assignment due-date view is not the same as an activity-date aggregate. Empty groups may mean no imported records in the selected scope, rather than a broken report.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "meals",
+    "title": "Student meals and Coffee Shop reports",
+    "content": {
+      "ops": [
+        {
+          "insert": "Meal reports use imported ERP export files, not a live canteen feed. Meal access is separate from academic access. Open the Meals report group and select the period and permitted student population.\n"
+        },
+        {
+          "insert": "Available views distinguish ordered meals without a ticket, ordered meals not eaten, meals without an order and Coffee Shop purchase frequency. Read each report definition before interpreting a count."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Check the ERP freshness badge and source coverage. If data is missing, ask the responsible team to verify the export, successful import and student matching. Refreshing a browser does not import a new ERP file.\n"
+        },
+        {
+          "insert": "The ERP ETL validates export rows, preserves source information, links students where possible and builds reporting summaries. Unmatched records need verified identities; never resolve them by assuming that identical names are the same student.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "workspace",
+    "title": "Custom workspaces, charts and AI summaries",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Workspace and choose My workspaces or Shared with me. Create a workspace from a template or start a custom report using the options offered."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Select chart type, metric variables and population/period filters. Read the displayed variable formula and source fields, then review the chart and available drill-down data. Save the workspace so its configuration can be reused."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Canvas final score, current score and graded-submission percentage are distinct variables. A score without an applicable source date cannot automatically create a monthly trend. Use the variable’s definition rather than assuming all “average score” labels mean the same thing.\n"
+        },
+        {
+          "insert": "Share a workspace only with selected school users who need it. A shared configuration does not give another user permission to see extra student data."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "If the AI summary feature is configured, it uses the filtered aggregated chart series. The current implementation does not send student-level drill-down rows for that summary. Check AI text against the chart; it is an interpretation aid and can be wrong.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "forms",
+    "title": "Forms and parent responses",
+    "content": {
+      "ops": [
+        {
+          "insert": "Open Forms. Users with form-management capability can create or edit a form, set its title/instructions and configure the available fields. Preview the form and save it before sharing."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Copy the public form link and distribute it through the school’s approved channel. Recipients use the public response page; the link does not grant access to the Student 360 staff application."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Open Responses to review submitted information and the associated student where linked. Use response export when needed and check identity before acting on a submission."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Archive a form when it should stop accepting external use; restore it only when collection should resume. Follow confirmation messages carefully when deleting responses. Do not place unnecessary sensitive student information in a public form description.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "administration",
+    "title": "Accounts, access and administration",
+    "content": {
+      "ops": [
+        {
+          "insert": "Administration controls depend on role. Account management and Canvas sync history are exposed to Admin accounts. User Access Management is available to Admin, School Administration and Principal. Guide editing is reserved for Admin and School Administration.\n"
+        },
+        {
+          "insert": "In Account management, find or create the intended school user, confirm role and the exposed access settings, then save. Link Microsoft sign-in only to the verified school identity using the available controls."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "In User Access Management, select a teacher and choose the required scopes. Class, grade, school-level and department permissions require the corresponding assignments. Save and have the teacher reload navigation."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "For department permissions, open Organize subjects, create groups by department or person responsible, and move related SIS subjects together. Use arrows or position numbers, then save the shared arrangement. Back in assignments, search/filter, select shown subjects and review the selected count before saving access."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Subject organisation changes presentation only; it never grants or revokes permissions. Concurrent saves of the arrangement or guide are rejected if another administrator has saved a newer version. Reload the latest version instead of repeatedly overwriting it.\n"
+        },
+        {
+          "insert": "Review Canvas sync history for status, workflow and run time. SIS has separate sync status/watermarks available to the technical team. Normal users should report missing data rather than run repair or replacement jobs themselves.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "data-pipeline",
+    "title": "How it works: ETL and the data warehouse",
+    "content": {
+      "ops": [
+        {
+          "insert": "The data journey"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Source systems → ETL → MySQL warehouse → reporting summaries and access-controlled API → Student 360 screens. Staff-authored records are saved separately in the same application database and combined with source data for permitted views.\n"
+        },
+        {
+          "insert": "Extract, transform, load"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Extract: dedicated .NET jobs read paginated Canvas and SchoolOnline SIS APIs. The ERP meals job reads supplied Excel exports. The browser is not the ETL worker."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Transform: validate source identities and relationships, link students using verified stable identifiers, preserve source fields, and project supported records into application tables. Subject/course groupings are downstream reporting rules, not a rewrite of Canvas facts."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Load: upsert by stable source identity so replaying an import updates existing records rather than blindly duplicating them. Database transactions and warehouse locks protect publication; completed imports record run history and successful progress markers."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "What is stored?"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "The warehouse retains Canvas accounts, courses, sections, assignments, enrollments, score facts and submissions. SIS retains source documents plus projections such as the current roster, parent contacts, health visits, bus trips and primary gradebook results. ERP meal imports retain source records and student links.\n"
+        },
+        {
+          "insert": "Reporting jobs materialise summaries such as course/student metrics and report aggregates so pages do not have to scan every raw submission each time. Source import and report refresh are separate stages: an imported source can be current while a summary still needs refresh.\n"
+        },
+        {
+          "insert": "Cadence and recovery"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "The repository schedules Canvas incremental sync daily at 17:00 and SIS daily at 02:30 Vietnam time, with a weekly SIS full reconciliation. Schedules and available coverage depend on deployed configuration. ERP updates require a new export/import. Canvas reconciliation can also be triggered by the technical team.\n"
+        },
+        {
+          "insert": "A watermark records the last successful progress point; overlap/replay catches late updates. An unsuccessful source import must not falsely advance success. If a downstream report rebuild fails after import commits, the technical team can refresh summaries from stored facts without re-downloading every source record.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "data-ownership",
+    "title": "Sources of truth and reading results correctly",
+    "content": {
+      "ops": [
+        {
+          "insert": "SIS owns official student roster/demographics, source parent contacts, SIS clinic visits, trip logs and Primary learning results. Canvas owns its original courses, assignments, enrollment grades and submissions for supported secondary learning views."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "Student 360 owns staff notes, support actions, surveys, local behaviour/project/wellbeing/transport-exception records, authored transcript fields, workspace/form configuration, permissions, subject arrangement and this guide. ERP owns its exported meal/purchase facts."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "bullet"
+          }
+        },
+        {
+          "insert": "A local edit does not write back to Canvas or SIS. Fix source-owned errors in the source system, then verify successful sync. Keep source identity intact when reporting problems.\n"
+        },
+        {
+          "insert": "Current roster, historical enrollment, assignment due date, submission activity date and grading-period end date answer different questions. Do not infer historical grade from today’s class or treat absent evidence as a zero. Use the period and scale printed on the report.\n"
+        },
+        {
+          "insert": "Subject matching is explicit or controlled by the configured resolver. An unmatched SIS subject may provide SIS results without Canvas courses. A Master Class or subject-access group does not alter source courses or broaden a user’s authority.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "troubleshooting",
+    "title": "Troubleshooting and asking for help",
+    "content": {
+      "ops": [
+        {
+          "insert": "A menu, student or result is missing"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Clear unintended search terms; check year, period, grade, class, subject and selected-only filters. Confirm whether you are viewing the current roster or historical results."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Check your assigned role/scopes with an access administrator. Reload after a permission change. For department access, verify the exact SIS subjects and deputy school levels."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Check the relevant source update date. Ask the data team to verify source coverage, student identity linking and reporting refresh status. Reopening the app does not force a source import."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "A save fails or someone else edited the same content"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Keep your draft, check connectivity and retry a temporary failure. A version conflict means another person saved first: copy important unsaved text elsewhere, discard/reload the latest version, then reapply your changes. Repeatedly pressing Save does not resolve a conflict.\n"
+        },
+        {
+          "insert": "Send a useful support request"
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "header": 2
+          }
+        },
+        {
+          "insert": "Include the page, exact filters, SIS student/course identifier, expected result, actual result, source update time and a relevant screenshot with unnecessary personal data removed. Do not send passwords, API tokens or broad student exports. The technical team should investigate logs and configuration; repair/replacement jobs are not ordinary user actions.\n"
+        }
+      ]
+    }
+  },
+  {
+    "id": "maintaining-guide",
+    "title": "Editing and maintaining this guide",
+    "content": {
+      "ops": [
+        {
+          "insert": "All signed-in users can read this guide from the sidebar footer. Admin and School Administration accounts can edit it. The English and Vietnamese versions are separate documents; editing one does not automatically translate the other.\n"
+        },
+        {
+          "insert": "Choose the language in the main app header, then select Edit guide. Select a topic, edit its title and use the rich text toolbar for headings, emphasis, lists, quotes and safe links."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Add a topic or move it up/down when the guide structure needs to change. Removing a topic removes it from the draft; readers keep seeing the published guide until you save."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Preview the draft, verify instructions against the actual app and select Save guide. The saved version is shared with users and shows its update information. Discard restores the last saved version."
+        },
+        {
+          "insert": "\n",
+          "attributes": {
+            "list": "ordered"
+          }
+        },
+        {
+          "insert": "Keep operational details accurate after feature or ETL configuration changes. Avoid real student examples or private credentials in shared guidance. If another editor saves first, reload their changes before saving a revised draft.\n"
+        }
+      ]
+    }
+  }
+]
