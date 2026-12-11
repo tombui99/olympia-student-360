@@ -204,7 +204,7 @@ public class CustomFormsController : ControllerBase
             foreach (var response in responses)
             {
                 var answers = Answers(response.AnswersJson);
-                AddRow(sheetData, [response.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), response.Student.SISUserId,
+                AddRow(sheetData, [response.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), response.Student.SISStudentCode ?? response.Student.SISUserId,
                     response.Student.FullName, response.Student.GradeLevel ?? "", response.Student.Homeroom ?? "",
                     .. questions.Select(question => Display(answers.GetValueOrDefault(question.Id)))]);
             }
@@ -268,7 +268,7 @@ public class CustomFormsController : ControllerBase
 
     private static CustomFormResponseDto ToResponse(CustomFormResponse item) => new()
     {
-        Id = item.Id, StudentProfileId = item.StudentProfileId, StudentId = item.Student.SISUserId,
+        Id = item.Id, StudentProfileId = item.StudentProfileId, StudentId = item.Student.SISStudentCode ?? item.Student.SISUserId,
         StudentName = item.Student.FullName,
         GradeLevel = item.Student.GradeLevel ?? item.Student.CanvasGradeLevel,
         Homeroom = item.Student.Homeroom,
@@ -309,10 +309,12 @@ public class PublicCustomFormsController : ControllerBase
     {
         var form = await AvailableForm(publicId, true);
         if (form == null) return NotFound();
-        var studentId = model.StudentId?.Trim();
+        var studentId = model.StudentId?.Trim().ToLowerInvariant();
         if (string.IsNullOrWhiteSpace(studentId)) return InvalidVerification();
-        var student = await _context.StudentProfiles.CurrentRoster(_context)
-            .FirstOrDefaultAsync(item => item.SISUserId.ToLower() == studentId.ToLower());
+        var students = _context.StudentProfiles.CurrentRoster(_context);
+        // Prefer the official SIS code, retaining login usernames for existing form links and clients.
+        var student = await students.FirstOrDefaultAsync(item => item.SISStudentCode != null && item.SISStudentCode.ToLower() == studentId)
+            ?? await students.FirstOrDefaultAsync(item => item.SISUserId.ToLower() == studentId);
         if (student == null) return InvalidVerification();
         if (!form.AllowMultipleSubmissions && await _context.CustomFormResponses.AnyAsync(item => item.CustomFormId == form.Id && item.StudentProfileId == student.Id && !item.IsDeleted))
             return Conflict(new { Message = "A response has already been submitted for this student." });
@@ -326,7 +328,7 @@ public class PublicCustomFormsController : ControllerBase
         await _context.SaveChangesAsync();
         return Ok(new VerifiedFormStudentDto
         {
-            AccessToken = token, ExpiresAt = expires, StudentProfileId = student.Id, StudentId = student.SISUserId,
+            AccessToken = token, ExpiresAt = expires, StudentProfileId = student.Id, StudentId = student.SISStudentCode ?? student.SISUserId,
             StudentName = student.FullName,
             GradeLevel = student.GradeLevel ?? student.CanvasGradeLevel,
             Homeroom = student.Homeroom,
@@ -371,7 +373,7 @@ public class PublicCustomFormsController : ControllerBase
             .Take(20)
             .Select(student => new FormStudentCandidateDto
             {
-                StudentId = student.SISUserId,
+                StudentId = student.SISStudentCode ?? student.SISUserId,
                 StudentName = student.FullName,
                 GradeLevel = student.GradeLevel ?? student.CanvasGradeLevel,
                 Homeroom = student.Homeroom
