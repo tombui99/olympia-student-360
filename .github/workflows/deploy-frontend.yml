@@ -49,6 +49,9 @@ jobs:
       - name: Verify grade access management
         run: npm run test:access
 
+      - name: Verify custom form branching, dates, and phone entry
+        run: npm run test:forms
+
       - name: Verify report Excel exports
         run: npm run test:reports
 

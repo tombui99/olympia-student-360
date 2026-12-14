@@ -3,6 +3,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { LanguageService } from '../core/language/language.service';
 import { ToastService } from '../core/toast/toast.service';
 import { CustomFormDetail, CustomFormsService, FormQuestion, FormResponse } from './custom-forms.service';
+import { formatFormDate } from './form-date';
 
 @Component({
   selector: 'app-form-responses',
@@ -72,7 +73,7 @@ export class FormResponsesComponent implements OnInit {
   historyQuestions(): FormQuestion[] { return this.form()?.definition.sections.flatMap(section => section.questions) || []; }
   snapshotQuestions(response: FormResponse) { return response.questionSnapshot.sections.flatMap(section => section.questions); }
   display(value: unknown): string { if (value == null) return ''; if (Array.isArray(value)) return value.join(', '); if (typeof value === 'object') return Object.entries(value as Record<string, unknown>).map(([key, item]) => `${key}: ${this.display(item)}`).join('; '); return String(value); }
-  formatDate(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value)); }
+  formatDate(value: string) { return formatFormDate(value, this.language.language()); }
   removeResponse(response: FormResponse) { if (!confirm(this.t('forms.confirmDeleteResponse'))) return; this.service.deleteResponse(this.formId, response.id).subscribe({ next: () => { this.toast.success(this.t('forms.responseDeleted')); this.loadResponses(this.responsePage()); }, error: () => this.toast.error(this.t('forms.responseDeleteError')) }); }
   exportResponses() { const form = this.form(); if (!form) return; this.service.exportResponses(this.formId).subscribe({ next: response => { const url = URL.createObjectURL(response.body!); const anchor = document.createElement('a'); anchor.href = url; anchor.download = `${form.title}-responses.xlsx`; anchor.click(); URL.revokeObjectURL(url); }, error: () => this.toast.error(this.t('forms.exportError')) }); }
 }

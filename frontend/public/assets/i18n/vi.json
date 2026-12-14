@@ -2537,5 +2537,13 @@
   "guide.loadingEditor": "Đang tải nội dung…",
   "guide.editorLoadError": "Không thể tải trình soạn thảo. Tải lại trang để thử lại.",
   "guide.topicContent": "Nội dung hướng dẫn",
-  "guide.editorContent": "Chỉnh sửa nội dung chủ đề"
+  "guide.editorContent": "Chỉnh sửa nội dung chủ đề",
+  "forms.answerBranching": "Hiển thị câu hỏi theo câu trả lời",
+  "forms.answerBranchingHint": "Chọn câu hỏi hiển thị sau mỗi câu trả lời. Câu hỏi tiếp theo sẽ xuất hiện ngay khi chọn. Chỉ có thể chọn câu hỏi hoặc phần ở phía sau.",
+  "forms.whenAnswerIs": "Nếu chọn",
+  "forms.thenShow": "Hiển thị tiếp",
+  "forms.nextQuestion": "Câu hỏi kế tiếp",
+  "forms.answerValidation": "Kiểm tra câu trả lời",
+  "forms.vietnamTime": "Giờ Việt Nam (UTC+7)",
+  "publicForm.callingCode": "Mã điện thoại quốc gia"
 }

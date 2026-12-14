@@ -5,6 +5,8 @@ import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LanguageService } from '../core/language/language.service';
 import { ToastService } from '../core/toast/toast.service';
 import { blankQuestion, blankSection, CustomFormsService, FormQuestion, FormQuestionType, FormSection, newId, SaveCustomForm } from './custom-forms.service';
+import { clearHiddenAnswers, sectionPath } from './form-path';
+import { vietnamDateInput, vietnamDateToUtc } from './form-date';
 import { QuestionTypeIconComponent } from './question-type-icon.component';
 
 @Component({
@@ -94,17 +96,38 @@ import { QuestionTypeIconComponent } from './question-type-icon.component';
                   <input class="mt-2 w-full border-b border-transparent px-2 py-1 text-sm text-[#746b7b] outline-none focus:border-[#d8d0df]" [(ngModel)]="question.description" [placeholder]="t('forms.questionDescription')">
 
                   @if (hasOptions(question)) {
-                    <div class="mt-4 space-y-2">@for (option of question.options; track $index; let optionIndex=$index) { <div class="flex items-center gap-2"><span class="text-[#8b8193]">{{ question.type==='checkboxes' ? '□' : '○' }}</span><input class="flex-1 border-b border-[#e5dfe8] px-2 py-1 text-sm outline-none focus:border-[#6d3a91]" [(ngModel)]="question.options[optionIndex]"><button class="text-[#8b8193]" (click)="question.options.splice(optionIndex,1)">×</button></div> }<button class="ml-6 text-xs font-semibold text-[#6d3a91]" (click)="question.options.push('Option '+(question.options.length+1))">+ {{ t('forms.addOption') }}</button></div>
+                    <div class="mt-4 space-y-2">@for (option of question.options; track $index; let optionIndex=$index) { <div class="flex items-center gap-2"><span class="text-[#8b8193]">{{ question.type==='checkboxes' ? '□' : '○' }}</span><input class="flex-1 border-b border-[#e5dfe8] px-2 py-1 text-sm outline-none focus:border-[#6d3a91]" [ngModel]="question.options[optionIndex]" (ngModelChange)="renameOption(question,optionIndex,$event)"><button class="text-[#8b8193]" (click)="removeOption(question,optionIndex)">×</button></div> }<button class="ml-6 text-xs font-semibold text-[#6d3a91]" (click)="question.options.push('Option '+(question.options.length+1))">+ {{ t('forms.addOption') }}</button></div>
                   }
                   @if (isGrid(question)) {
                     <div class="mt-4 grid gap-4 sm:grid-cols-2"><div><p class="mb-2 text-xs font-bold uppercase text-[#746b7b]">{{ t('forms.rows') }}</p>@for (row of question.rows; track $index; let i=$index) { <div class="mb-2 flex gap-2"><input class="min-w-0 flex-1 border-b px-2 py-1 text-sm" [(ngModel)]="question.rows[i]"><button (click)="question.rows.splice(i,1)">×</button></div> }<button class="text-xs font-semibold text-[#6d3a91]" (click)="question.rows.push('Row '+(question.rows.length+1))">+ {{ t('forms.addRow') }}</button></div><div><p class="mb-2 text-xs font-bold uppercase text-[#746b7b]">{{ t('forms.columns') }}</p>@for (column of question.columns; track $index; let i=$index) { <div class="mb-2 flex gap-2"><input class="min-w-0 flex-1 border-b px-2 py-1 text-sm" [(ngModel)]="question.columns[i]"><button (click)="question.columns.splice(i,1)">×</button></div> }<button class="text-xs font-semibold text-[#6d3a91]" (click)="question.columns.push('Column '+(question.columns.length+1))">+ {{ t('forms.addColumn') }}</button></div></div>
                   }
                   @if (question.type==='linearScale' || question.type==='rating') { <div class="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4"><label class="text-xs text-[#746b7b]">{{ t('forms.minimum') }}<input type="number" class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.min"></label><label class="text-xs text-[#746b7b]">{{ t('forms.maximum') }}<input type="number" class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.max"></label><label class="text-xs text-[#746b7b]">{{ t('forms.minLabel') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.minLabel"></label><label class="text-xs text-[#746b7b]">{{ t('forms.maxLabel') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.maxLabel"></label></div> }
 
-                  <details class="mt-4 rounded-md bg-[#faf8fb] p-3"><summary class="cursor-pointer text-xs font-semibold text-[#5b287c]">{{ t('forms.validationAndBranching') }}</summary><div class="mt-3 grid gap-3 sm:grid-cols-2"><label class="text-xs text-[#746b7b]">{{ t('forms.validationPattern') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.validationPattern" placeholder="Regular expression"></label><label class="text-xs text-[#746b7b]">{{ t('forms.validationMessage') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.validationMessage"></label></div>
-                    @if (canBranch(question) && model.definition.sections.length > 1) { <div class="mt-4"><p class="mb-2 text-xs font-semibold text-[#5b287c]">{{ t('forms.branching') }}</p>@for (option of question.options; track $index) { <label class="mb-2 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] items-center gap-3 text-xs"><span>{{ option }}</span><select class="rounded border bg-white px-2 py-2" [ngModel]="branchTarget(question,option)" (ngModelChange)="setBranch(question,option,$event)"><option value="">{{ t('forms.continueNext') }}</option>@for (target of model.definition.sections; track target.id) { @if (target.id !== section.id) { <option [value]="target.id">{{ target.title }}</option> } }<option value="__submit">{{ t('forms.submitForm') }}</option></select></label> }</div> }
-                  </details>
-                  <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#eee8f1] pt-3"><button class="rounded px-2 py-1 text-xs" [disabled]="questionIndex===0" (click)="moveQuestion(section,questionIndex,-1)">↑</button><button class="rounded px-2 py-1 text-xs" [disabled]="questionIndex===section.questions.length-1" (click)="moveQuestion(section,questionIndex,1)">↓</button><button class="rounded px-2 py-1 text-xs font-semibold text-[#5b287c]" (click)="duplicateQuestion(section,questionIndex)">{{ t('forms.duplicate') }}</button><button class="rounded px-2 py-1 text-xs font-semibold text-red-700" (click)="section.questions.splice(questionIndex,1)">{{ t('forms.delete') }}</button><label class="ml-2 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" [(ngModel)]="question.required"> {{ t('forms.required') }}</label></div>
+                  @if (canBranch(question)) {
+                    <div class="mt-4 rounded-lg border border-[#e2d8e7] bg-[#faf8fb] p-3">
+                      <label class="flex items-center gap-2 text-sm font-semibold text-[#5b287c]"><input type="checkbox" [ngModel]="branchingEnabled(question)" (ngModelChange)="toggleBranching(question,$event)"> {{ t('forms.answerBranching') }}</label>
+                      @if (branchingEnabled(question)) {
+                        <p class="mt-2 text-xs text-[#746b7b]">{{ t('forms.answerBranchingHint') }}</p>
+                        <div class="mt-3 space-y-3">
+                          @for (option of question.options; track $index) {
+                            <div class="grid gap-2 sm:grid-cols-2">
+                              <span class="text-sm text-[#4c4054]">{{ t('forms.whenAnswerIs') }} <strong>{{ option }}</strong></span>
+                              <label class="text-xs text-[#746b7b]">{{ t('forms.thenShow') }}
+                                <select class="mt-1 w-full min-w-0 rounded-md border border-[#d4cbd9] bg-white px-2 py-2 text-sm text-[#32124f]" [ngModel]="branchTarget(question,option)" (ngModelChange)="setBranch(question,option,$event)">
+                                  <option value="">{{ t('forms.nextQuestion') }}</option>
+                                  @for (target of followingQuestions(section,question); track target.id) { <option [value]="'question:'+target.id">{{ target.label }}</option> }
+                                  @for (target of followingSections(section); track target.id) { <option [value]="'section:'+target.id">{{ t('publicForm.section') }}: {{ target.title }}</option> }
+                                  <option value="section:__submit">{{ t('forms.submitForm') }}</option>
+                                </select>
+                              </label>
+                            </div>
+                          }
+                        </div>
+                      }
+                    </div>
+                  }
+                  <details class="mt-4 rounded-md bg-[#faf8fb] p-3"><summary class="cursor-pointer text-xs font-semibold text-[#5b287c]">{{ t('forms.answerValidation') }}</summary><div class="mt-3 grid gap-3 sm:grid-cols-2"><label class="text-xs text-[#746b7b]">{{ t('forms.validationPattern') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.validationPattern" placeholder="Regular expression"></label><label class="text-xs text-[#746b7b]">{{ t('forms.validationMessage') }}<input class="mt-1 w-full rounded border px-2 py-2" [(ngModel)]="question.validationMessage"></label></div></details>
+                  <div class="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[#eee8f1] pt-3"><button class="rounded px-2 py-1 text-xs" [disabled]="questionIndex===0" (click)="moveQuestion(section,questionIndex,-1)">↑</button><button class="rounded px-2 py-1 text-xs" [disabled]="questionIndex===section.questions.length-1" (click)="moveQuestion(section,questionIndex,1)">↓</button><button class="rounded px-2 py-1 text-xs font-semibold text-[#5b287c]" (click)="duplicateQuestion(section,questionIndex)">{{ t('forms.duplicate') }}</button><button class="rounded px-2 py-1 text-xs font-semibold text-red-700" (click)="removeQuestion(section,questionIndex)">{{ t('forms.delete') }}</button><label class="ml-2 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" [(ngModel)]="question.required"> {{ t('forms.required') }}</label></div>
                 </article>
               }
               <button class="w-full rounded-lg border-2 border-dashed border-[#cdbed5] bg-white/60 py-3 text-sm font-semibold text-[#5b287c] hover:bg-white" (click)="addQuestion(section)">+ {{ t('forms.addQuestion') }}</button>
@@ -114,7 +137,7 @@ import { QuestionTypeIconComponent } from './question-type-icon.component';
         </main>
 
         <aside class="space-y-4 xl:sticky xl:top-5 xl:self-start">
-          <section class="rounded-xl border border-[#e2dbe7] bg-white p-4"><h3 class="font-semibold text-[#32124f]">{{ t('forms.settings') }}</h3><div class="mt-4 space-y-4"><label class="flex items-center justify-between gap-3 text-sm"><span>{{ t('forms.allowMultiple') }}</span><input type="checkbox" [(ngModel)]="model.allowMultipleSubmissions"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.opensAt') }}<input type="datetime-local" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="opensAt"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.closesAt') }}<input type="datetime-local" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="closesAt"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.responseLimit') }}<input type="number" min="1" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="model.responseLimit" [placeholder]="t('forms.unlimited')"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.confirmation') }}<textarea rows="3" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="model.confirmationMessage"></textarea></label></div></section>
+          <section class="rounded-xl border border-[#e2dbe7] bg-white p-4"><h3 class="font-semibold text-[#32124f]">{{ t('forms.settings') }}</h3><div class="mt-4 space-y-4"><label class="flex items-center justify-between gap-3 text-sm"><span>{{ t('forms.allowMultiple') }}</span><input type="checkbox" [(ngModel)]="model.allowMultipleSubmissions"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.opensAt') }} · {{ t('forms.vietnamTime') }}<input type="datetime-local" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="opensAt"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.closesAt') }} · {{ t('forms.vietnamTime') }}<input type="datetime-local" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="closesAt"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.responseLimit') }}<input type="number" min="1" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="model.responseLimit" [placeholder]="t('forms.unlimited')"></label><label class="block text-xs text-[#746b7b]">{{ t('forms.confirmation') }}<textarea rows="3" class="mt-1 w-full rounded-md border px-3 py-2 text-sm" [(ngModel)]="model.confirmationMessage"></textarea></label></div></section>
           @if (id) {
             <div class="space-y-2 rounded-xl border border-[#e2dbe7] bg-white p-4">
               <button class="inline-flex w-full items-center justify-center gap-2 rounded-md border border-[#d8d0df] px-4 py-2.5 text-sm font-semibold text-[#51256e] transition hover:bg-[#f7f3fa] disabled:opacity-50" [disabled]="deleting()" (click)="archive()">
@@ -146,16 +169,16 @@ import { QuestionTypeIconComponent } from './question-type-icon.component';
 
             @if (previewCurrentSection(); as section) {
               <div class="mt-4 rounded-t-xl bg-[#32124f] px-6 py-4 text-white"><p class="text-xs font-semibold uppercase tracking-[.12em] text-[#f3c246]">{{ t('publicForm.section') }} {{ previewSectionIndex()+1 }} / {{ model.definition.sections.length }}</p><h2 class="mt-1 text-xl font-semibold">{{ section.title }}</h2><p class="mt-1 text-sm text-white/70">{{ section.description }}</p></div>
-              @for (q of section.questions; track q.id) {
+              @for (q of previewVisibleQuestions(section); track q.id) {
                 <article class="mt-3 rounded-xl bg-white p-5 shadow-sm sm:p-6"><p class="font-semibold text-[#32124f]">{{ q.label }} @if(q.required){<span class="text-red-600">*</span>}</p><p class="mt-1 text-sm text-[#746b7b]">{{ q.description }}</p><div class="mt-4">
-                  @if (q.type==='shortText') { <input class="w-full border-b border-[#bfb4c5] px-1 py-2 outline-none focus:border-[#6d3a91]" [(ngModel)]="previewAnswers[q.id]"> }
-                  @if (q.type==='paragraph') { <textarea rows="4" class="w-full rounded-md border border-[#d4cbd9] p-3 outline-none focus:border-[#6d3a91]" [(ngModel)]="previewAnswers[q.id]"></textarea> }
-                  @if (q.type==='date') { <input type="date" class="rounded-md border border-[#d4cbd9] px-3 py-2" [(ngModel)]="previewAnswers[q.id]"> }
-                  @if (q.type==='time') { <input type="time" class="rounded-md border border-[#d4cbd9] px-3 py-2" [(ngModel)]="previewAnswers[q.id]"> }
-                  @if (q.type==='dropdown') { <select class="w-full rounded-md border border-[#d4cbd9] bg-white px-3 py-2.5" [(ngModel)]="previewAnswers[q.id]"><option value="">{{ t('publicForm.choose') }}</option>@for(option of q.options;track $index){<option [value]="option">{{ option }}</option>}</select> }
-                  @if (q.type==='multipleChoice') { <div class="space-y-3">@for(option of q.options;track $index){<label class="flex items-center gap-3"><input type="radio" [name]="'preview_'+q.id" [value]="option" [(ngModel)]="previewAnswers[q.id]"> <span>{{ option }}</span></label>}</div> }
+                  @if (q.type==='shortText') { <input class="w-full border-b border-[#bfb4c5] px-1 py-2 outline-none focus:border-[#6d3a91]" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label"> }
+                  @if (q.type==='paragraph') { <textarea rows="4" class="w-full rounded-md border border-[#d4cbd9] p-3 outline-none focus:border-[#6d3a91]" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label"></textarea> }
+                  @if (q.type==='date') { <input type="date" class="rounded-md border border-[#d4cbd9] px-3 py-2" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label"> }
+                  @if (q.type==='time') { <input type="time" class="rounded-md border border-[#d4cbd9] px-3 py-2" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label"> }
+                  @if (q.type==='dropdown') { <select class="w-full rounded-md border border-[#d4cbd9] bg-white px-3 py-2.5" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label"><option value="">{{ t('publicForm.choose') }}</option>@for(option of q.options;track $index){<option [value]="option">{{ option }}</option>}</select> }
+                  @if (q.type==='multipleChoice') { <div class="space-y-3">@for(option of q.options;track $index){<label class="flex items-center gap-3"><input type="radio" [name]="'preview_'+q.id" [value]="option" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label + ': ' + option"> <span>{{ option }}</span></label>}</div> }
                   @if (q.type==='checkboxes') { <div class="space-y-3">@for(option of q.options;track $index){<label class="flex items-center gap-3"><input type="checkbox" [checked]="previewChecked(q.id,option)" (change)="togglePreviewCheck(q.id,option,$event)"> <span>{{ option }}</span></label>}</div> }
-                  @if (q.type==='linearScale' || q.type==='rating') { <div class="flex flex-wrap items-end gap-3"><span class="text-xs text-[#746b7b]">{{ q.minLabel }}</span>@for(value of previewScale(q);track value){<label class="grid gap-1 text-center text-sm"><span [class.text-amber-500]="q.type==='rating'">{{ q.type==='rating' ? '★' : value }}</span><input type="radio" [name]="'preview_'+q.id" [value]="value" [(ngModel)]="previewAnswers[q.id]"></label>}<span class="text-xs text-[#746b7b]">{{ q.maxLabel }}</span></div> }
+                  @if (q.type==='linearScale' || q.type==='rating') { <div class="flex flex-wrap items-end gap-3"><span class="text-xs text-[#746b7b]">{{ q.minLabel }}</span>@for(value of previewScale(q);track value){<label class="grid gap-1 text-center text-sm"><span [class.text-amber-500]="q.type==='rating'">{{ q.type==='rating' ? '★' : value }}</span><input type="radio" [name]="'preview_'+q.id" [value]="value" [(ngModel)]="previewAnswers[q.id]" (ngModelChange)="previewAnswerChanged()" [attr.aria-label]="q.label + ': ' + value"></label>}<span class="text-xs text-[#746b7b]">{{ q.maxLabel }}</span></div> }
                   @if (q.type==='multipleChoiceGrid' || q.type==='checkboxGrid') { <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead><tr><th></th>@for(column of q.columns;track $index){<th class="min-w-28 px-2 py-2 text-center font-medium text-[#746b7b]">{{ column }}</th>}</tr></thead><tbody>@for(row of q.rows;track $index){<tr class="odd:bg-[#f8f5fa]"><th class="px-3 py-3 text-left font-medium">{{ row }}</th>@for(column of q.columns;track $index){<td class="px-2 py-3 text-center">@if(q.type==='multipleChoiceGrid'){<input type="radio" [name]="'preview_'+q.id+'_'+row" [checked]="previewGridValue(q.id,row)===column" (change)="setPreviewGridRadio(q.id,row,column)">}@else{<input type="checkbox" [checked]="previewGridChecked(q.id,row,column)" (change)="togglePreviewGridCheck(q.id,row,column,$event)">}</td>}</tr>}</tbody></table></div> }
                 </div></article>
               }
@@ -213,7 +236,7 @@ export class FormBuilderComponent implements OnInit {
   hasOptions(q: FormQuestion) { return ['multipleChoice','checkboxes','dropdown'].includes(q.type); }
   isGrid(q: FormQuestion) { return ['multipleChoiceGrid','checkboxGrid'].includes(q.type); }
   canBranch(q: FormQuestion) { return ['multipleChoice','dropdown'].includes(q.type); }
-  typeChanged(q: FormQuestion) { if (this.hasOptions(q) && !q.options.length) q.options=['Option 1']; if (this.isGrid(q)) { if(!q.rows.length)q.rows=['Row 1']; if(!q.columns.length)q.columns=['Column 1']; } if (!this.canBranch(q)) q.branches=[]; }
+  typeChanged(q: FormQuestion) { if (this.hasOptions(q) && !q.options.length) q.options=['Option 1']; if (this.isGrid(q)) { if(!q.rows.length)q.rows=['Row 1']; if(!q.columns.length)q.columns=['Column 1']; } if (!this.canBranch(q)) { q.branches=[]; q.branchingMode=null; } }
   toggleTypeMenu(questionId:string,event:MouseEvent){
     if(this.openTypeQuestionId()===questionId){this.openTypeQuestionId.set(null);return;}
     const trigger=event.currentTarget as HTMLElement;
@@ -241,9 +264,27 @@ export class FormBuilderComponent implements OnInit {
   duplicateQuestion(section: FormSection,index:number) { const copy=structuredClone(section.questions[index]); copy.id=newId('q'); section.questions.splice(index+1,0,copy); }
   moveQuestion(section:FormSection,index:number,delta:number) { const target=index+delta; if(target<0||target>=section.questions.length)return; [section.questions[index],section.questions[target]]=[section.questions[target],section.questions[index]]; }
   moveSection(index:number,delta:number) { const target=index+delta; if(target<0||target>=this.model.definition.sections.length)return; [this.model.definition.sections[index],this.model.definition.sections[target]]=[this.model.definition.sections[target],this.model.definition.sections[index]]; }
-  removeSection(index:number) { const removed=this.model.definition.sections[index].id; this.model.definition.sections.splice(index,1); for(const q of this.allQuestions())q.branches=q.branches.filter(b=>b.targetSectionId!==removed); }
-  branchTarget(q:FormQuestion,option:string){return q.branches.find(b=>b.value===option)?.targetSectionId||'';}
-  setBranch(q:FormQuestion,option:string,target:string){q.branches=q.branches.filter(b=>b.value!==option);if(target)q.branches.push({value:option,targetSectionId:target});}
+  removeSection(index:number) {
+    const [removed]=this.model.definition.sections.splice(index,1);
+    const removedIds=new Set(removed.questions.map(q=>q.id));
+    for(const q of this.allQuestions())q.branches=q.branches.filter(b=>b.targetSectionId!==removed.id&&!removedIds.has(b.targetQuestionId||''));
+  }
+  removeQuestion(section:FormSection,index:number){
+    const [removed]=section.questions.splice(index,1);
+    for(const q of this.allQuestions())q.branches=q.branches.filter(b=>b.targetQuestionId!==removed.id);
+  }
+  renameOption(q:FormQuestion,index:number,value:string){const previous=q.options[index];q.options[index]=value;for(const branch of q.branches)if(branch.value===previous)branch.value=value;}
+  removeOption(q:FormQuestion,index:number){const [removed]=q.options.splice(index,1);q.branches=q.branches.filter(b=>b.value!==removed);}
+  branchingEnabled(q:FormQuestion){return q.branchingMode==='immediate'||q.branches.length>0;}
+  toggleBranching(q:FormQuestion,enabled:boolean){q.branchingMode=enabled?'immediate':null;if(!enabled)q.branches=[];}
+  followingQuestions(section:FormSection,q:FormQuestion){return section.questions.slice(section.questions.indexOf(q)+1);}
+  followingSections(section:FormSection){return this.model.definition.sections.slice(this.model.definition.sections.indexOf(section)+1);}
+  branchTarget(q:FormQuestion,option:string){const branch=q.branches.find(b=>b.value===option);return branch?.targetQuestionId?'question:'+branch.targetQuestionId:branch?.targetSectionId?'section:'+branch.targetSectionId:'';}
+  setBranch(q:FormQuestion,option:string,target:string){
+    q.branchingMode='immediate';q.branches=q.branches.filter(b=>b.value!==option);
+    if(target.startsWith('question:'))q.branches.push({value:option,targetQuestionId:target.slice(9)});
+    if(target.startsWith('section:'))q.branches.push({value:option,targetSectionId:target.slice(8)});
+  }
   allQuestions(){return this.model.definition.sections.flatMap(s=>s.questions);}
   openPreview(){this.restartPreview();this.preview.set(true);}
   restartPreview(){this.previewSectionIndex.set(0);this.previewSubmitted.set(false);this.previewSectionHistory=[];this.previewAnswers={};}
@@ -256,11 +297,18 @@ export class FormBuilderComponent implements OnInit {
   setPreviewGridRadio(id:string,row:string,column:string){this.previewGrid(id)[row]=column;}
   previewGridChecked(id:string,row:string,column:string){return Array.isArray(this.previewGrid(id)[row])&&this.previewGrid(id)[row].includes(column);}
   togglePreviewGridCheck(id:string,row:string,column:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.previewGrid(id)[row])?[...this.previewGrid(id)[row]]:[];this.previewGrid(id)[row]=checked?[...values,column]:values.filter((value:string)=>value!==column);}
-  previewBranchTarget(section:FormSection){let target:string|undefined;for(const question of section.questions.filter(item=>['multipleChoice','dropdown'].includes(item.type)))target=question.branches.find(branch=>branch.value===this.previewAnswers[question.id])?.targetSectionId||target;return target;}
-  previewNext(){const section=this.previewCurrentSection();if(!section)return;const target=this.previewBranchTarget(section);if(target==='__submit'){this.previewSubmitted.set(true);return;}const nextIndex=target?this.model.definition.sections.findIndex(item=>item.id===target):this.previewSectionIndex()+1;if(nextIndex<0||nextIndex>=this.model.definition.sections.length){this.previewSubmitted.set(true);return;}this.previewSectionHistory.push(this.previewSectionIndex());this.previewSectionIndex.set(nextIndex);}
+  previewVisibleQuestions(section:FormSection){return sectionPath(section,this.previewAnswers).questions;}
+  previewAnswerChanged(){clearHiddenAnswers(this.model.definition,this.previewAnswers);}
+  previewNext(){
+    const section=this.previewCurrentSection();if(!section)return;
+    const path=sectionPath(section,this.previewAnswers);if(path.pending)return;
+    const nextIndex=path.nextSectionId?this.model.definition.sections.findIndex(item=>item.id===path.nextSectionId):this.previewSectionIndex()+1;
+    if(path.nextSectionId==='__submit'||nextIndex<0||nextIndex>=this.model.definition.sections.length){this.previewSubmitted.set(true);return;}
+    this.previewSectionHistory.push(this.previewSectionIndex());this.previewSectionIndex.set(nextIndex);
+  }
   previewBack(){const index=this.previewSectionHistory.pop();if(index!=null)this.previewSectionIndex.set(index);}
-  previewIsLastStep(){const section=this.previewCurrentSection();if(!section)return true;const target=this.previewBranchTarget(section);return target==='__submit'||(!target&&this.previewSectionIndex()===this.model.definition.sections.length-1);}
-  save(){if(this.loadingForm())return;this.error.set(null);this.saving.set(true);this.model.opensAt=this.opensAt?new Date(this.opensAt).toISOString():null;this.model.closesAt=this.closesAt?new Date(this.closesAt).toISOString():null;const request=this.id?this.service.update(this.id,this.model):this.service.create(this.model);request.subscribe({next:()=>this.router.navigate(['/forms'],{replaceUrl:true}),error:e=>{this.error.set(e.error?.message||this.t('forms.saveError'));this.saving.set(false);}});}
+  previewIsLastStep(){const section=this.previewCurrentSection();if(!section)return true;const path=sectionPath(section,this.previewAnswers);return path.nextSectionId==='__submit'||(!path.nextSectionId&&this.previewSectionIndex()===this.model.definition.sections.length-1);}
+  save(){if(this.loadingForm())return;this.error.set(null);this.saving.set(true);this.model.opensAt=vietnamDateToUtc(this.opensAt);this.model.closesAt=vietnamDateToUtc(this.closesAt);const request=this.id?this.service.update(this.id,this.model):this.service.create(this.model);request.subscribe({next:()=>this.router.navigate(['/forms'],{replaceUrl:true}),error:e=>{this.error.set(e.error?.message||this.t('forms.saveError'));this.saving.set(false);}});}
   archive(){if(!this.id||!confirm(this.t('forms.confirmArchive')))return;this.service.archive(this.id).subscribe(()=>this.router.navigate(['/forms']));}
   deletePermanently(){
     if(!this.id||this.deleting()||!confirm(this.t('forms.confirmDeleteForm')))return;
@@ -270,5 +318,5 @@ export class FormBuilderComponent implements OnInit {
       error:()=>{this.deleting.set(false);this.error.set(this.t('forms.deleteFormError'));},
     });
   }
-  localDate(value?:string|null){if(!value)return '';const date=new Date(value);const offset=date.getTimezoneOffset();return new Date(date.getTime()-offset*60000).toISOString().slice(0,16);}
+  localDate(value?:string|null){return vietnamDateInput(value);}
 }

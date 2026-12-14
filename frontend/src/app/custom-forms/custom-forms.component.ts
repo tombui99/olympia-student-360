@@ -5,6 +5,7 @@ import { AuthenticationService } from '../core/auth/auth.service';
 import { LanguageService } from '../core/language/language.service';
 import { ToastService } from '../core/toast/toast.service';
 import { CustomFormsService, CustomFormSummary } from './custom-forms.service';
+import { formatFormDate } from './form-date';
 
 @Component({
   selector: 'app-custom-forms',
@@ -126,5 +127,5 @@ export class CustomFormsComponent implements OnInit {
       },
     });
   }
-  formatDate(value: string) { return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date(value)); }
+  formatDate(value: string) { return formatFormDate(value, this.language.language()); }
 }

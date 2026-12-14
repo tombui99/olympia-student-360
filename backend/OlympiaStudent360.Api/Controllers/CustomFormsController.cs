@@ -200,11 +200,11 @@ public class CustomFormsController : ControllerBase
             var sheetData = new SheetData(); worksheetPart.Worksheet = new Worksheet(sheetData);
             var sheets = workbookPart.Workbook.AppendChild(new Sheets());
             sheets.Append(new Sheet { Id = workbookPart.GetIdOfPart(worksheetPart), SheetId = 1, Name = "Responses" });
-            AddRow(sheetData, ["Submitted at", "Student ID", "Student name", "Grade", "Homeroom", .. questions.Select(q => q.Label)]);
+            AddRow(sheetData, ["Submitted at (Vietnam, UTC+7)", "Student ID", "Student name", "Grade", "Homeroom", .. questions.Select(q => q.Label)]);
             foreach (var response in responses)
             {
                 var answers = Answers(response.AnswersJson);
-                AddRow(sheetData, [response.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), response.Student.SISStudentCode ?? response.Student.SISUserId,
+                AddRow(sheetData, [response.CreatedAt.AddHours(7).ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture), response.Student.SISStudentCode ?? response.Student.SISUserId,
                     response.Student.FullName, response.Student.GradeLevel ?? "", response.Student.Homeroom ?? "",
                     .. questions.Select(question => Display(answers.GetValueOrDefault(question.Id)))]);
             }
@@ -248,9 +248,7 @@ public class CustomFormsController : ControllerBase
                     catch { return $"'{question.Label}' has an invalid validation pattern."; }
             }
         }
-        foreach (var branch in model.Definition.Sections.SelectMany(s => s.Questions).SelectMany(q => q.Branches))
-            if (branch.TargetSectionId != "__submit" && !sectionIds.Contains(branch.TargetSectionId)) return "A branch points to a missing section.";
-        return null;
+        return CustomFormPath.ValidateBranches(model.Definition);
     }
 
     private static bool ValidItems(List<string> values, int max) => values.Count <= max &&
@@ -350,8 +348,8 @@ public class PublicCustomFormsController : ControllerBase
         if (form == null) return NotFound();
 
         var email = model.Email?.Trim().ToLowerInvariant();
-        var phone = NormalizePhone(model.Phone);
-        if (string.IsNullOrWhiteSpace(email) && string.IsNullOrWhiteSpace(phone))
+        var phones = PhoneLookupValues(model.Phone);
+        if (string.IsNullOrWhiteSpace(email) && phones.Length == 0)
             return UnprocessableEntity(new { Message = "Enter a parent or guardian email or phone number." });
 
         var students = _context.StudentProfiles.AsNoTracking().CurrentRoster(_context);
@@ -359,14 +357,24 @@ public class PublicCustomFormsController : ControllerBase
             students = students.Where(student =>
                 student.Email != null && student.Email.Trim().ToLower() == email ||
                 student.Parents.Any(parent => parent.Email != null && parent.Email.Trim().ToLower() == email));
-        if (!string.IsNullOrWhiteSpace(phone))
+        if (phones.Length > 0)
+        {
+            // Use scalar parameters: the MySQL provider cannot map a captured
+            // string array in Contains over these normalized contact expressions.
+            var phone = phones[0];
+            var alternatePhone = phones.Length > 1 ? phones[1] : phone;
             students = students.Where(student =>
-                student.PhoneNumber != null &&
-                student.PhoneNumber.Replace(" ", "").Replace("-", "").Replace(".", "")
-                    .Replace("(", "").Replace(")", "").Replace("+", "") == phone ||
-                student.Parents.Any(parent => parent.PhoneNumber != null &&
+                student.PhoneNumber != null && (
+                    student.PhoneNumber.Replace(" ", "").Replace("-", "").Replace(".", "")
+                        .Replace("(", "").Replace(")", "").Replace("+", "") == phone ||
+                    student.PhoneNumber.Replace(" ", "").Replace("-", "").Replace(".", "")
+                        .Replace("(", "").Replace(")", "").Replace("+", "") == alternatePhone) ||
+                student.Parents.Any(parent => parent.PhoneNumber != null && (
                     parent.PhoneNumber.Replace(" ", "").Replace("-", "").Replace(".", "")
-                        .Replace("(", "").Replace(")", "").Replace("+", "") == phone));
+                        .Replace("(", "").Replace(")", "").Replace("+", "") == phone ||
+                    parent.PhoneNumber.Replace(" ", "").Replace("-", "").Replace(".", "")
+                        .Replace("(", "").Replace(")", "").Replace("+", "") == alternatePhone)));
+        }
 
         var matches = await students
             .OrderBy(student => student.FullName)
@@ -415,11 +423,21 @@ public class PublicCustomFormsController : ControllerBase
     private ActionResult<VerifiedFormStudentDto> InvalidVerification() => StatusCode(StatusCodes.Status422UnprocessableEntity,
         new { Message = "We could not find a student with that SIS ID." });
 
-    private static string? NormalizePhone(string? value)
+    internal static string[] PhoneLookupValues(string? value)
     {
-        if (string.IsNullOrWhiteSpace(value)) return null;
-        var digits = new string(value.Where(char.IsDigit).ToArray());
-        return string.IsNullOrWhiteSpace(digits) ? null : digits;
+        if (string.IsNullOrWhiteSpace(value)) return [];
+        var digits = new string(value.Where(char.IsAsciiDigit).ToArray());
+        if (digits.Length == 0) return [];
+        if (digits.StartsWith("00", StringComparison.Ordinal)) digits = digits[2..];
+        // SIS contacts contain both domestic and international Vietnamese numbers.
+        if (digits.StartsWith("84", StringComparison.Ordinal) && digits.Length >= 11)
+        {
+            var national = digits[2..].TrimStart('0');
+            return ["84" + national, "0" + national];
+        }
+        if (digits.StartsWith('0') && digits.Length is 10 or 11)
+            return [digits, "84" + digits[1..]];
+        return [digits];
     }
 
     private async Task<CustomForm?> AvailableForm(string publicId, bool tracking)
@@ -434,10 +452,12 @@ public class PublicCustomFormsController : ControllerBase
     private static bool IsWithinWindow(CustomForm form) => !form.IsArchived &&
         (!form.OpensAt.HasValue || form.OpensAt <= DateTime.UtcNow) && (!form.ClosesAt.HasValue || form.ClosesAt > DateTime.UtcNow);
 
-    private static string? ValidateAnswers(CustomFormDefinitionDto definition, Dictionary<string, JsonElement> answers)
+    internal static string? ValidateAnswers(CustomFormDefinitionDto definition, Dictionary<string, JsonElement> answers)
     {
-        var visited = VisitedSections(definition, answers);
-        foreach (var question in definition.Sections.Where(section => visited.Contains(section.Id)).SelectMany(section => section.Questions))
+        var questions = CustomFormPath.ReachableQuestions(definition, answers);
+        var reachableIds = questions.Select(q => q.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var id in answers.Keys.Where(id => !reachableIds.Contains(id)).ToList()) answers.Remove(id);
+        foreach (var question in questions)
         {
             answers.TryGetValue(question.Id, out var value);
             if (question.Required && !HasValue(value, question)) return $"'{question.Label}' is required.";
@@ -485,25 +505,6 @@ public class PublicCustomFormsController : ControllerBase
                 break;
         }
         return null;
-    }
-
-    private static HashSet<string> VisitedSections(CustomFormDefinitionDto definition, Dictionary<string, JsonElement> answers)
-    {
-        var visited = new HashSet<string>(); if (definition.Sections.Count == 0) return visited;
-        var current = definition.Sections[0].Id;
-        for (var guard = 0; guard < definition.Sections.Count; guard++)
-        {
-            if (!visited.Add(current)) break;
-            var index = definition.Sections.FindIndex(section => section.Id == current); if (index < 0) break;
-            var section = definition.Sections[index]; string? target = null;
-            foreach (var question in section.Questions.Where(item => item.Type is "multipleChoice" or "dropdown"))
-                if (answers.TryGetValue(question.Id, out var answer) && answer.ValueKind == JsonValueKind.String)
-                    target = question.Branches.FirstOrDefault(branch => branch.Value == answer.GetString())?.TargetSectionId ?? target;
-            if (target == "__submit") break;
-            current = target ?? (index + 1 < definition.Sections.Count ? definition.Sections[index + 1].Id : "");
-            if (current == "") break;
-        }
-        return visited;
     }
 
     private static bool HasValue(JsonElement value, FormQuestionDto question)

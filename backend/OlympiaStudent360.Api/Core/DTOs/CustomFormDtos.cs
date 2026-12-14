@@ -5,7 +5,8 @@ namespace OlympiaStudent360.Api.Core.DTOs;
 public class FormBranchDto
 {
     public string Value { get; set; } = default!;
-    public string TargetSectionId { get; set; } = default!;
+    public string? TargetSectionId { get; set; }
+    public string? TargetQuestionId { get; set; }
 }
 
 public class FormQuestionDto
@@ -25,6 +26,7 @@ public class FormQuestionDto
     public string? ValidationPattern { get; set; }
     public string? ValidationMessage { get; set; }
     public List<FormBranchDto> Branches { get; set; } = [];
+    public string? BranchingMode { get; set; }
 }
 
 public class FormSectionDto

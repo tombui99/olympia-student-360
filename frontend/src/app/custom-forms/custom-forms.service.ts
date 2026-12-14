@@ -6,7 +6,7 @@ export type FormQuestionType =
   | 'shortText' | 'paragraph' | 'multipleChoice' | 'checkboxes' | 'dropdown'
   | 'linearScale' | 'rating' | 'multipleChoiceGrid' | 'checkboxGrid' | 'date' | 'time';
 
-export interface FormBranch { value: string; targetSectionId: string; }
+export interface FormBranch { value: string; targetSectionId?: string | null; targetQuestionId?: string | null; }
 export interface FormQuestion {
   id: string;
   type: FormQuestionType;
@@ -23,6 +23,7 @@ export interface FormQuestion {
   validationPattern?: string | null;
   validationMessage?: string | null;
   branches: FormBranch[];
+  branchingMode?: 'immediate' | 'section' | null;
 }
 export interface FormSection { id: string; title: string; description?: string | null; questions: FormQuestion[]; }
 export interface FormDefinition { sections: FormSection[]; }

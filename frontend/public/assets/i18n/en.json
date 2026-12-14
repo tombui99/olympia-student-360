@@ -2537,5 +2537,13 @@
   "guide.loadingEditor": "Loading content…",
   "guide.editorLoadError": "The rich text editor could not be loaded. Reload this page to try again.",
   "guide.topicContent": "Guide topic content",
-  "guide.editorContent": "Edit topic content"
+  "guide.editorContent": "Edit topic content",
+  "forms.answerBranching": "Show questions based on this answer",
+  "forms.answerBranchingHint": "Choose what appears after each answer. Follow-up questions appear immediately. Only later questions or sections can be selected.",
+  "forms.whenAnswerIs": "If the answer is",
+  "forms.thenShow": "Continue with",
+  "forms.nextQuestion": "Next question",
+  "forms.answerValidation": "Answer validation",
+  "forms.vietnamTime": "Vietnam time (UTC+7)",
+  "publicForm.callingCode": "Country calling code"
 }
