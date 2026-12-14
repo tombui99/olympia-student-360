@@ -7,6 +7,7 @@ import { ToastService } from '../core/toast/toast.service';
 import { blankQuestion, blankSection, CustomFormsService, FormQuestion, FormQuestionType, FormSection, newId, SaveCustomForm } from './custom-forms.service';
 import { clearHiddenAnswers, sectionPath } from './form-path';
 import { vietnamDateInput, vietnamDateToUtc } from './form-date';
+import { validateForm, validateQuestions } from './form-validation';
 import { QuestionTypeIconComponent } from './question-type-icon.component';
 
 @Component({
@@ -182,6 +183,7 @@ import { QuestionTypeIconComponent } from './question-type-icon.component';
                   @if (q.type==='multipleChoiceGrid' || q.type==='checkboxGrid') { <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead><tr><th></th>@for(column of q.columns;track $index){<th class="min-w-28 px-2 py-2 text-center font-medium text-[#746b7b]">{{ column }}</th>}</tr></thead><tbody>@for(row of q.rows;track $index){<tr class="odd:bg-[#f8f5fa]"><th class="px-3 py-3 text-left font-medium">{{ row }}</th>@for(column of q.columns;track $index){<td class="px-2 py-3 text-center">@if(q.type==='multipleChoiceGrid'){<input type="radio" [name]="'preview_'+q.id+'_'+row" [checked]="previewGridValue(q.id,row)===column" (change)="setPreviewGridRadio(q.id,row,column)">}@else{<input type="checkbox" [checked]="previewGridChecked(q.id,row,column)" (change)="togglePreviewGridCheck(q.id,row,column,$event)">}</td>}</tr>}</tbody></table></div> }
                 </div></article>
               }
+              @if (previewError()) { <p role="alert" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{{ previewError() }}</p> }
               <div class="mt-5 flex justify-between gap-3">@if(previewSectionHistory.length){<button class="rounded-md border border-[#cfc5d5] bg-white px-5 py-2.5 font-semibold text-[#32124f]" (click)="previewBack()">{{ t('publicForm.back') }}</button>}@else{<span></span>}<button class="rounded-md bg-[#32124f] px-6 py-2.5 font-semibold text-white" (click)="previewNext()">{{ previewIsLastStep() ? t('publicForm.submit') : t('publicForm.next') }}</button></div>
             }
           }
@@ -196,6 +198,7 @@ export class FormBuilderComponent implements OnInit {
   deleting = signal(false);
   previewSectionIndex = signal(0);
   previewSubmitted = signal(false);
+  previewError = signal<string | null>(null);
   previewSectionHistory:number[] = [];
   previewAnswers:Record<string,any> = {};
   openTypeQuestionId = signal<string | null>(null);
@@ -287,26 +290,33 @@ export class FormBuilderComponent implements OnInit {
   }
   allQuestions(){return this.model.definition.sections.flatMap(s=>s.questions);}
   openPreview(){this.restartPreview();this.preview.set(true);}
-  restartPreview(){this.previewSectionIndex.set(0);this.previewSubmitted.set(false);this.previewSectionHistory=[];this.previewAnswers={};}
+  restartPreview(){this.previewSectionIndex.set(0);this.previewSubmitted.set(false);this.previewError.set(null);this.previewSectionHistory=[];this.previewAnswers={};}
   previewCurrentSection(){return this.model.definition.sections[this.previewSectionIndex()]||null;}
   previewChecked(id:string,option:string){return Array.isArray(this.previewAnswers[id])&&this.previewAnswers[id].includes(option);}
-  togglePreviewCheck(id:string,option:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.previewAnswers[id])?[...this.previewAnswers[id]]:[];this.previewAnswers[id]=checked?[...values,option]:values.filter((value:string)=>value!==option);}
+  togglePreviewCheck(id:string,option:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.previewAnswers[id])?[...this.previewAnswers[id]]:[];this.previewAnswers[id]=checked?[...values,option]:values.filter((value:string)=>value!==option);this.previewAnswerChanged();}
   previewScale(question:FormQuestion){const min=question.min??1,max=question.max??5;return Array.from({length:Math.max(1,max-min+1)},(_,index)=>min+index);}
   previewGrid(id:string):Record<string,any>{if(!this.previewAnswers[id]||typeof this.previewAnswers[id]!=='object')this.previewAnswers[id]={};return this.previewAnswers[id];}
   previewGridValue(id:string,row:string){return this.previewGrid(id)[row];}
-  setPreviewGridRadio(id:string,row:string,column:string){this.previewGrid(id)[row]=column;}
+  setPreviewGridRadio(id:string,row:string,column:string){this.previewGrid(id)[row]=column;this.previewAnswerChanged();}
   previewGridChecked(id:string,row:string,column:string){return Array.isArray(this.previewGrid(id)[row])&&this.previewGrid(id)[row].includes(column);}
-  togglePreviewGridCheck(id:string,row:string,column:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.previewGrid(id)[row])?[...this.previewGrid(id)[row]]:[];this.previewGrid(id)[row]=checked?[...values,column]:values.filter((value:string)=>value!==column);}
+  togglePreviewGridCheck(id:string,row:string,column:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.previewGrid(id)[row])?[...this.previewGrid(id)[row]]:[];this.previewGrid(id)[row]=checked?[...values,column]:values.filter((value:string)=>value!==column);this.previewAnswerChanged();}
   previewVisibleQuestions(section:FormSection){return sectionPath(section,this.previewAnswers).questions;}
-  previewAnswerChanged(){clearHiddenAnswers(this.model.definition,this.previewAnswers);}
+  previewAnswerChanged(){clearHiddenAnswers(this.model.definition,this.previewAnswers);this.previewError.set(null);}
   previewNext(){
+    this.previewError.set(null);
     const section=this.previewCurrentSection();if(!section)return;
+    const invalid=validateQuestions(this.previewVisibleQuestions(section),this.previewAnswers,key=>this.t(key));
+    if(invalid){this.previewError.set(invalid.message);return;}
     const path=sectionPath(section,this.previewAnswers);if(path.pending)return;
     const nextIndex=path.nextSectionId?this.model.definition.sections.findIndex(item=>item.id===path.nextSectionId):this.previewSectionIndex()+1;
-    if(path.nextSectionId==='__submit'||nextIndex<0||nextIndex>=this.model.definition.sections.length){this.previewSubmitted.set(true);return;}
+    if(path.nextSectionId==='__submit'||nextIndex<0||nextIndex>=this.model.definition.sections.length){
+      const invalid=validateForm(this.model.definition,this.previewAnswers,key=>this.t(key));
+      if(invalid){this.previewSectionIndex.set(invalid.sectionIndex);this.previewSectionHistory=this.previewSectionHistory.filter(index=>index<invalid.sectionIndex);this.previewError.set(invalid.message);return;}
+      this.previewSubmitted.set(true);return;
+    }
     this.previewSectionHistory.push(this.previewSectionIndex());this.previewSectionIndex.set(nextIndex);
   }
-  previewBack(){const index=this.previewSectionHistory.pop();if(index!=null)this.previewSectionIndex.set(index);}
+  previewBack(){this.previewError.set(null);const index=this.previewSectionHistory.pop();if(index!=null)this.previewSectionIndex.set(index);}
   previewIsLastStep(){const section=this.previewCurrentSection();if(!section)return true;const path=sectionPath(section,this.previewAnswers);return path.nextSectionId==='__submit'||(!path.nextSectionId&&this.previewSectionIndex()===this.model.definition.sections.length-1);}
   save(){if(this.loadingForm())return;this.error.set(null);this.saving.set(true);this.model.opensAt=vietnamDateToUtc(this.opensAt);this.model.closesAt=vietnamDateToUtc(this.closesAt);const request=this.id?this.service.update(this.id,this.model):this.service.create(this.model);request.subscribe({next:()=>this.router.navigate(['/forms'],{replaceUrl:true}),error:e=>{this.error.set(e.error?.message||this.t('forms.saveError'));this.saving.set(false);}});}
   archive(){if(!this.id||!confirm(this.t('forms.confirmArchive')))return;this.service.archive(this.id).subscribe(()=>this.router.navigate(['/forms']));}

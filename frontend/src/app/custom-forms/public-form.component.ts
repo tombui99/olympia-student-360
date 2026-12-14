@@ -5,6 +5,7 @@ import { ActivatedRoute } from '@angular/router';
 import { LanguageService } from '../core/language/language.service';
 import { clearHiddenAnswers, sectionPath } from './form-path';
 import { internationalPhone } from './form-phone';
+import { validateForm, validateQuestions } from './form-validation';
 import { CustomFormsService, FormQuestion, FormSection, FormStudentCandidate, VerifiedStudent } from './custom-forms.service';
 
 @Component({
@@ -22,7 +23,7 @@ import { CustomFormsService, FormQuestion, FormSection, FormStudentCandidate, Ve
         @else if (submitted()) { <div class="rounded-xl border-t-8 border-emerald-600 bg-white p-8 shadow"><div class="mb-4 grid h-12 w-12 place-items-center rounded-full bg-emerald-100 text-2xl text-emerald-700">✓</div><h1 class="text-2xl font-semibold text-[#32124f]">{{ t('publicForm.complete') }}</h1><p class="mt-3 whitespace-pre-wrap text-[#746b7b]">{{ successMessage() }}</p></div> }
         @else if (!verified()) {
           <article class="rounded-xl border-t-8 border-[#5b287c] bg-white p-6 shadow-[0_12px_35px_rgba(50,18,79,.12)] sm:p-8"><h1 class="text-3xl font-semibold text-[#32124f]">{{ summaryTitle() }}</h1><p class="mt-2 text-[#746b7b]">{{ summaryDescription() }}</p><div class="my-6 h-px bg-[#eee8f1]"></div><h2 class="text-lg font-semibold text-[#32124f]">{{ t('publicForm.findStudent') }}</h2><p class="mt-1 text-sm text-[#746b7b]">{{ t('publicForm.verifyHint') }}</p>
-            @if (error()) { <p class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{{ error() }}</p> }
+            @if (error()) { <p role="alert" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{{ error() }}</p> }
             <form class="mt-5 space-y-4" (ngSubmit)="verifyStudent()">
               <label class="block text-sm font-semibold text-[#4c4054]">{{ t('publicForm.studentId') }} <span class="font-normal text-[#817688]">({{ t('publicForm.optionalWithContact') }})</span><input class="mt-1.5 w-full rounded-md border border-[#d4cbd9] px-4 py-3 font-normal outline-none focus:border-[#6d3a91] focus:ring-2 focus:ring-[#6d3a91]/15" name="studentId" [(ngModel)]="studentId" autocomplete="off"></label>
               <div class="flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-[#918697]"><span class="h-px flex-1 bg-[#e4dde8]"></span>{{ t('publicForm.orFindByContact') }}<span class="h-px flex-1 bg-[#e4dde8]"></span></div>
@@ -60,7 +61,7 @@ import { CustomFormsService, FormQuestion, FormSection, FormStudentCandidate, Ve
                 @if (q.type==='multipleChoiceGrid' || q.type==='checkboxGrid') { <div class="overflow-x-auto"><table class="min-w-full text-sm"><thead><tr><th></th>@for(column of q.columns;track $index){<th class="min-w-28 px-2 py-2 text-center font-medium text-[#746b7b]">{{ column }}</th>}</tr></thead><tbody>@for(row of q.rows;track $index){<tr class="odd:bg-[#f8f5fa]"><th class="px-3 py-3 text-left font-medium">{{ row }}</th>@for(column of q.columns;track $index){<td class="px-2 py-3 text-center">@if(q.type==='multipleChoiceGrid'){<input type="radio" [name]="q.id+'_'+row" [checked]="gridValue(q.id,row)===column" (change)="setGridRadio(q.id,row,column)">}@else{<input type="checkbox" [checked]="gridChecked(q.id,row,column)" (change)="toggleGridCheck(q.id,row,column,$event)">}</td>}</tr>}</tbody></table></div> }
               </div>
             </article> }
-            @if (error()) { <p class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{{ error() }}</p> }
+            @if (error()) { <p role="alert" class="mt-4 rounded-md bg-red-50 p-3 text-sm text-red-700">{{ error() }}</p> }
             <div class="mt-5 flex justify-between gap-3">@if(sectionHistory.length){<button class="rounded-md border border-[#cfc5d5] bg-white px-5 py-2.5 font-semibold text-[#32124f]" (click)="back()">{{ t('publicForm.back') }}</button>}@else{<span></span>}<button class="rounded-md bg-[#32124f] px-6 py-2.5 font-semibold text-white disabled:opacity-50" [disabled]="working()" (click)="next()">{{ isLastStep() ? t('publicForm.submit') : t('publicForm.next') }}</button></div>
           }
         }
@@ -81,16 +82,17 @@ export class PublicFormComponent implements OnInit {
   private verifyById(){this.working.set(true);this.service.verify(this.publicId,this.studentId).subscribe({next:result=>{this.verified.set(result);this.currentIndex.set(0);this.working.set(false);},error:e=>{this.error.set(e.status===409?this.t('publicForm.alreadySubmitted'):this.t('publicForm.verifyError'));this.working.set(false);}});}
   currentSection():FormSection|null{return this.verified()?.form.definition.sections[this.currentIndex()]||null;}
   isChecked(id:string,option:string){return Array.isArray(this.answers[id])&&this.answers[id].includes(option);}
-  toggleCheck(id:string,option:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.answers[id])?[...this.answers[id]]:[];this.answers[id]=checked?[...values,option]:values.filter((v:string)=>v!==option);}
+  toggleCheck(id:string,option:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.answers[id])?[...this.answers[id]]:[];this.answers[id]=checked?[...values,option]:values.filter((v:string)=>v!==option);this.answerChanged();}
   scale(q:FormQuestion){const min=q.min??1,max=q.max??5;return Array.from({length:Math.max(1,max-min+1)},(_,i)=>min+i);}
   grid(id:string):Record<string,any>{if(!this.answers[id]||typeof this.answers[id]!=='object')this.answers[id]={};return this.answers[id];}
   gridValue(id:string,row:string){return this.grid(id)[row];}
-  setGridRadio(id:string,row:string,column:string){this.grid(id)[row]=column;}
+  setGridRadio(id:string,row:string,column:string){this.grid(id)[row]=column;this.answerChanged();}
   gridChecked(id:string,row:string,column:string){return Array.isArray(this.grid(id)[row])&&this.grid(id)[row].includes(column);}
-  toggleGridCheck(id:string,row:string,column:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.grid(id)[row])?[...this.grid(id)[row]]:[];this.grid(id)[row]=checked?[...values,column]:values.filter((v:string)=>v!==column);}
+  toggleGridCheck(id:string,row:string,column:string,event:Event){const checked=(event.target as HTMLInputElement).checked;const values=Array.isArray(this.grid(id)[row])?[...this.grid(id)[row]]:[];this.grid(id)[row]=checked?[...values,column]:values.filter((v:string)=>v!==column);this.answerChanged();}
   visibleQuestions(section:FormSection){return sectionPath(section,this.answers).questions;}
   answerChanged(){const definition=this.verified()?.form.definition;if(definition)clearHiddenAnswers(definition,this.answers);this.error.set(null);}
   next(){
+    if(this.working()||this.submitted())return;
     this.error.set(null);
     const section=this.currentSection();if(!section)return;
     const invalid=this.validate(section);if(invalid){this.error.set(invalid);return;}
@@ -102,6 +104,12 @@ export class PublicFormComponent implements OnInit {
   }
   back(){this.error.set(null);const index=this.sectionHistory.pop();if(index!=null)this.currentIndex.set(index);}
   isLastStep(){const section=this.currentSection();if(!section)return true;const path=sectionPath(section,this.answers);return path.nextSectionId==='__submit'||(!path.nextSectionId&&this.currentIndex()===this.verified()!.form.definition.sections.length-1);}
-  validate(section:FormSection){for(const q of this.visibleQuestions(section)){const value=this.answers[q.id];const missing=value==null||value===''||(Array.isArray(value)&&!value.length)||(typeof value==='object'&&!Array.isArray(value)&&q.rows.some(row=>!value[row]||(Array.isArray(value[row])&&!value[row].length)));if(q.required&&missing)return `'${q.label}' ${this.t('publicForm.isRequired')}`;if(value&&q.validationPattern&&typeof value==='string'){try{if(!new RegExp(q.validationPattern).test(value))return q.validationMessage||`'${q.label}' ${this.t('publicForm.isInvalid')}`;}catch{}}}return null;}
-  submit(){const result=this.verified()!;clearHiddenAnswers(result.form.definition,this.answers);this.working.set(true);this.service.submit(this.publicId,{accessToken:result.accessToken,answers:this.answers}).subscribe({next:value=>{this.successMessage.set(value.message);this.submitted.set(true);this.working.set(false);scrollTo({top:0,behavior:'smooth'});},error:e=>{this.error.set(e.status===401?this.t('publicForm.sessionExpired'):e.status===409?this.t('publicForm.alreadySubmitted'):this.t('publicForm.submitError'));this.working.set(false);}});}
+  validate(section:FormSection){return validateQuestions(this.visibleQuestions(section),this.answers,key=>this.t(key))?.message||null;}
+  submit(){
+    const result=this.verified();if(!result||this.working()||this.submitted())return;
+    const invalid=validateForm(result.form.definition,this.answers,key=>this.t(key));
+    if(invalid){this.currentIndex.set(invalid.sectionIndex);this.sectionHistory=this.sectionHistory.filter(index=>index<invalid.sectionIndex);this.error.set(invalid.message);return;}
+    this.error.set(null);clearHiddenAnswers(result.form.definition,this.answers);this.working.set(true);
+    this.service.submit(this.publicId,{accessToken:result.accessToken,answers:this.answers}).subscribe({next:value=>{this.successMessage.set(value.message);this.submitted.set(true);this.working.set(false);scrollTo({top:0,behavior:'smooth'});},error:e=>{this.error.set(e.status===401?this.t('publicForm.sessionExpired'):e.status===409?this.t('publicForm.alreadySubmitted'):this.t('publicForm.submitError'));this.working.set(false);}});
+  }
 }

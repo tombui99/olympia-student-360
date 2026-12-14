@@ -157,3 +157,166 @@ test('phone input accepts domestic numbers, pasted international numbers and oth
   assert.equal(internationalPhone('202 555 0123', '+1'), '+12025550123');
   assert.equal(internationalPhone('', '+84'), '');
 });
+
+global.scrollTo = () => {};
+
+function previewWith(definition = form()) {
+  const builder = new FormBuilderComponent({}, {}, {}, language, {});
+  builder.model.definition = definition;
+  return builder;
+}
+
+function publicWith(definition = form()) {
+  let submissions = 0;
+  const component = new PublicFormComponent({}, {
+    submit: () => { submissions++; return of({ message: 'Recorded' }); },
+  }, language);
+  component.verified.set({ accessToken: 'test', form: { definition } });
+  return { component, submissions: () => submissions };
+}
+
+test('preview cannot advance with empty or partially completed required student fields', () => {
+  const builder = previewWith();
+  builder.previewNext();
+  assert.equal(builder.previewSectionIndex(), 0);
+  assert.match(builder.previewError(), /Cấp học/);
+  builder.previewAnswers = { health_school_level: 'Mầm non /Kindergarten', health_gender: 'Nam / Male' };
+  builder.previewNext();
+  assert.equal(builder.previewSectionIndex(), 0);
+  assert.match(builder.previewError(), /Ngày sinh/);
+});
+
+test('preview blocks every unanswered required branch and permits a fully completed path', () => {
+  const builder = previewWith();
+  builder.previewAnswers = Object.fromEntries(Object.entries(healthAnswers()).filter(([id]) => !['health_changed', 'health_allergies', 'health_activity', 'health_meals'].includes(id)));
+  builder.previewNext();
+  assert.equal(builder.previewSectionIndex(), 1);
+  const health = builder.model.definition.sections[1];
+  for (const id of ['health_changed', 'health_allergies', 'health_activity', 'health_meals']) {
+    builder.previewNext();
+    assert.equal(builder.previewSubmitted(), false);
+    assert.ok(builder.previewError().includes(health.questions.find(q => q.id === id).label));
+    builder.previewAnswers[id] = healthAnswers()[id];
+    builder.previewAnswerChanged();
+  }
+  builder.previewNext();
+  assert.equal(builder.previewSubmitted(), true);
+  assert.equal(builder.previewError(), null);
+});
+
+test('preview final submission rechecks required fields from earlier sections', () => {
+  const builder = previewWith();
+  builder.previewSectionIndex.set(1);
+  builder.previewAnswers = { health_changed: template.sections[1].questions[0].options[0] };
+  builder.previewNext();
+  assert.equal(builder.previewSubmitted(), false);
+  assert.equal(builder.previewSectionIndex(), 0);
+  assert.match(builder.previewError(), /Cấp học/);
+});
+
+test('public submission rechecks required fields from earlier sections before any API call', () => {
+  for (const invoke of ['next', 'submit']) {
+    const { component, submissions } = publicWith();
+    component.currentIndex.set(1);
+    component.answers = { health_changed: template.sections[1].questions[0].options[0] };
+    component[invoke]();
+    assert.equal(submissions(), 0);
+    assert.equal(component.submitted(), false);
+    assert.equal(component.currentIndex(), 0);
+    assert.match(component.error(), /Cấp học/);
+  }
+});
+
+test('required whitespace-only text and incomplete grid rows block preview and public navigation', () => {
+  for (const [type, answer, rows] of [
+    ['shortText', '   \n\t', []],
+    ['paragraph', '   ', []],
+    ['checkboxes', [], []],
+    ['multipleChoiceGrid', { first: 'Yes', second: ' ' }, ['first', 'second']],
+    ['checkboxGrid', { first: ['Yes'], second: [] }, ['first', 'second']],
+  ]) {
+    const question = { id: 'required', type, label: 'Required answer', required: true, options: ['Yes'], rows, columns: ['Yes'], branches: [] };
+    const definition = { sections: [{ id: 'only', title: 'Only section', questions: [question] }] };
+    const preview = previewWith(definition);
+    preview.previewAnswers.required = answer;
+    preview.previewNext();
+    assert.equal(preview.previewSubmitted(), false, type);
+    assert.match(preview.previewError(), /Required answer/, type);
+    const { component, submissions } = publicWith(definition);
+    component.answers.required = answer;
+    component.next();
+    assert.equal(submissions(), 0, type);
+    assert.match(component.error(), /Required answer/, type);
+  }
+});
+
+test('required hidden follow-ups do not block a completed no-change path', () => {
+  const definition = form();
+  for (const q of definition.sections[1].questions.slice(1)) q.required = true;
+  const answers = { ...healthAnswers(), health_changed: definition.sections[1].questions[0].options[0] };
+  const builder = previewWith(definition);
+  builder.previewAnswers = structuredClone(answers);
+  builder.previewNext();
+  builder.previewNext();
+  assert.equal(builder.previewSubmitted(), true);
+
+  const { component, submissions } = publicWith(definition);
+  component.answers = structuredClone(answers);
+  component.currentIndex.set(1);
+  component.next();
+  assert.equal(submissions(), 1);
+  assert.equal(component.submitted(), true);
+});
+
+test('preview applies the same validation pattern as the public form and resets errors on restart', () => {
+  const question = { id: 'code', type: 'shortText', label: 'Code', required: true, validationPattern: '^[0-9]{3}$', validationMessage: 'Enter three digits', options: [], rows: [], columns: [], branches: [] };
+  const definition = { sections: [{ id: 'only', title: 'Only section', questions: [question] }] };
+  const builder = previewWith(definition);
+  builder.previewAnswers.code = 'abc';
+  builder.previewNext();
+  assert.equal(builder.previewSubmitted(), false);
+  assert.equal(builder.previewError(), 'Enter three digits');
+  builder.restartPreview();
+  assert.equal(builder.previewError(), null);
+  const { component, submissions } = publicWith(definition);
+  component.answers.code = 'abc';
+  component.submit();
+  assert.equal(submissions(), 0);
+  assert.equal(component.error(), 'Enter three digits');
+});
+
+test('a visible required follow-up blocks submission until filled in both form modes', () => {
+  const definition = form();
+  definition.sections[1].questions.find(q => q.id === 'health_allergies_detail').required = true;
+  const builder = previewWith(definition);
+  const { component, submissions } = publicWith(definition);
+  builder.previewSectionIndex.set(1);
+  component.currentIndex.set(1);
+  builder.previewAnswers = healthAnswers('yes');
+  component.answers = healthAnswers('yes');
+  builder.previewNext();
+  component.next();
+  assert.equal(builder.previewSubmitted(), false);
+  assert.equal(submissions(), 0);
+  assert.match(builder.previewError(), /Chi tiết lưu ý về dị ứng/);
+  assert.equal(component.error(), builder.previewError());
+  builder.previewAnswers.health_allergies_detail = 'Completed detail';
+  component.answers.health_allergies_detail = 'Completed detail';
+  builder.previewNext();
+  component.next();
+  assert.equal(builder.previewSubmitted(), true);
+  assert.equal(submissions(), 1);
+});
+
+test('a required zero-valued scale answer is complete', () => {
+  const question = { id: 'scale', type: 'linearScale', label: 'Scale', min: 0, max: 2, required: true, options: [], rows: [], columns: [], branches: [] };
+  const definition = { sections: [{ id: 'only', title: 'Only section', questions: [question] }] };
+  const builder = previewWith(definition);
+  builder.previewAnswers.scale = 0;
+  builder.previewNext();
+  assert.equal(builder.previewSubmitted(), true);
+  const { component, submissions } = publicWith(definition);
+  component.answers.scale = 0;
+  component.next();
+  assert.equal(submissions(), 1);
+});
