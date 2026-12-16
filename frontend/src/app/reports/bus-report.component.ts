@@ -1,3 +1,4 @@
+import { reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, Input, OnChanges, signal } from '@angular/core';
 import { BASE_PATH } from '../api/variables';
@@ -122,6 +123,19 @@ export class BusReportComponent implements OnChanges {
       next: result => { if (generation === this.generation) { this.summary.set(result); this.loading.set(false); } },
       error: () => { if (generation === this.generation) { this.failed.set(true); this.loading.set(false); } },
     });
+  }
+
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.summary();
+    if (this.loading() || this.failed() || !data?.sourceAvailable || !data.totalTrips) return null;
+    return { charts: [
+      summaryEvidence('bus-summary', this.language.t('reports.aiReport.summary'),
+        this.cards().map(card => [card.label, card.value])),
+      reportEvidence('bus-distribution', this.title(), data.distribution, row => this.label(row), [
+        [this.l('Số chuyến', 'Trips'), row => row.trips],
+        [this.language.t('reports.supplemental.students'), row => row.students],
+      ]),
+    ] };
   }
 
   async exportExcel(): Promise<void> {

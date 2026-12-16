@@ -26,7 +26,6 @@ import {
   ReportBuilderService,
   SystemUser,
   WorkspaceAiChartSnapshot,
-  WorkspaceAiReportRequest,
 } from '../reports/report-builder.service';
 import {
   defaultFilterSet,
@@ -36,6 +35,7 @@ import {
   WorkspaceFiltersService,
   WorkspaceFilterSet,
 } from './workspace-filters.service';
+import { AiReportSheetComponent } from '../reports/ai-report-sheet.component';
 import { SearchableFilterComponent } from './searchable-filter.component';
 import { WorkspaceSharePickerComponent } from './workspace-share-picker.component';
 
@@ -63,15 +63,6 @@ interface ChartDraft {
   measure: string;
 }
 
-interface AiReportDraft {
-  language: 'en' | 'vi';
-  audience: 'leadership' | 'teachers' | 'parents';
-  tone: 'constructive' | 'formal' | 'concise';
-  detailLevel: 'brief' | 'standard' | 'detailed';
-  additionalInstructions: string;
-  includeRecommendations: boolean;
-}
-
 interface ChartImageExporter {
   getDataURL(options?: {
     type?: 'png';
@@ -89,6 +80,7 @@ type LazyFilterLabels = Record<LazyWorkspaceFilterField, string>;
   selector: 'app-workspace-detail',
   imports: [
     FormsModule,
+    AiReportSheetComponent,
     NgClass,
     NgFor,
     NgIf,
@@ -198,7 +190,7 @@ type LazyFilterLabels = Record<LazyWorkspaceFilterField, string>;
             class="inline-flex items-center gap-2 rounded-md border border-[#7b4aa4] bg-[#f7f1fb] px-4 py-3 text-sm font-semibold text-[#4a1b73] transition hover:bg-[#efe2f7] disabled:cursor-not-allowed disabled:opacity-40"
             type="button"
             [disabled]="!selectedReport()?.charts?.length"
-            (click)="openAiReportSheet()"
+            (click)="openAiReportSheet(aiReportSheet)"
           >
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m12 3-1.4 3.6L7 8l3.6 1.4L12 13l1.4-3.6L17 8l-3.6-1.4L12 3Z" />
@@ -929,126 +921,7 @@ type LazyFilterLabels = Record<LazyWorkspaceFilterField, string>;
         </aside>
       </div>
 
-      <div
-        *ngIf="aiReportMounted()"
-        class="no-print fixed inset-0 z-50"
-        [class.pointer-events-none]="!aiReportOpen()"
-      >
-        <button
-          class="sheet-backdrop absolute inset-0 bg-[#24182f]/35"
-          [class.sheet-backdrop-open]="aiReportOpen()"
-          [class.sheet-backdrop-closing]="!aiReportOpen()"
-          type="button"
-          [attr.aria-label]="languageService.t('workspace.aiReport.close')"
-          (click)="closeAiReportSheet()"
-        ></button>
-
-        <aside
-          class="sheet-panel absolute right-0 top-0 flex h-full w-full max-w-xl flex-col bg-white shadow-[0_24px_80px_rgba(36,24,47,0.28)]"
-          [class.sheet-panel-open]="aiReportOpen()"
-          [class.sheet-panel-closing]="!aiReportOpen()"
-          role="dialog"
-          aria-modal="true"
-          [attr.aria-label]="languageService.t('workspace.aiReport.title')"
-        >
-          <div class="flex items-start justify-between gap-4 border-b border-[#ebe6ef] px-6 py-5">
-            <div>
-              <p class="text-sm uppercase tracking-[0.18em] text-[#8a6811]">
-                {{ languageService.t('workspace.aiReport.eyebrow') }}
-              </p>
-              <h3 class="mt-2 text-2xl font-semibold text-[#32124f]">
-                {{ languageService.t('workspace.aiReport.title') }}
-              </h3>
-              <p class="mt-1 text-sm leading-6 text-[#6f6877]">
-                {{ languageService.t('workspace.aiReport.description') }}
-              </p>
-            </div>
-            <button
-              class="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#d8d0df] text-lg font-semibold text-[#32124f]"
-              type="button"
-              [attr.aria-label]="languageService.t('workspace.aiReport.close')"
-              (click)="closeAiReportSheet()"
-            >x</button>
-          </div>
-
-          <form class="flex min-h-0 flex-1 flex-col" (ngSubmit)="generateAiReport()">
-            <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
-              <div class="rounded-md border border-[#eadcae] bg-[#fff8e1] px-4 py-3 text-sm leading-6 text-[#74570c]">
-                {{ languageService.t('workspace.aiReport.dataNotice')
-                    .replace('{charts}', aiReportChartCount().toString()) }}
-              </div>
-
-              <p *ngIf="aiReportError()" class="rounded-md bg-red-50 px-4 py-3 text-sm text-red-700">
-                {{ aiReportError() }}
-              </p>
-
-              <div class="grid gap-4 sm:grid-cols-2">
-                <label class="block text-sm font-medium text-[#34243d]">
-                  {{ languageService.t('workspace.aiReport.language') }}
-                  <select class="mt-2 w-full rounded-md border border-[#d8d0df] bg-white px-4 py-3 outline-none focus:border-[#6d3a91]" name="aiLanguage" [(ngModel)]="aiReportDraft.language">
-                    <option value="vi">{{ languageService.t('workspace.aiReport.language.vi') }}</option>
-                    <option value="en">{{ languageService.t('workspace.aiReport.language.en') }}</option>
-                  </select>
-                </label>
-                <label class="block text-sm font-medium text-[#34243d]">
-                  {{ languageService.t('workspace.aiReport.audience') }}
-                  <select class="mt-2 w-full rounded-md border border-[#d8d0df] bg-white px-4 py-3 outline-none focus:border-[#6d3a91]" name="aiAudience" [(ngModel)]="aiReportDraft.audience">
-                    <option value="leadership">{{ languageService.t('workspace.aiReport.audience.leadership') }}</option>
-                    <option value="teachers">{{ languageService.t('workspace.aiReport.audience.teachers') }}</option>
-                    <option value="parents">{{ languageService.t('workspace.aiReport.audience.parents') }}</option>
-                  </select>
-                </label>
-                <label class="block text-sm font-medium text-[#34243d]">
-                  {{ languageService.t('workspace.aiReport.tone') }}
-                  <select class="mt-2 w-full rounded-md border border-[#d8d0df] bg-white px-4 py-3 outline-none focus:border-[#6d3a91]" name="aiTone" [(ngModel)]="aiReportDraft.tone">
-                    <option value="constructive">{{ languageService.t('workspace.aiReport.tone.constructive') }}</option>
-                    <option value="formal">{{ languageService.t('workspace.aiReport.tone.formal') }}</option>
-                    <option value="concise">{{ languageService.t('workspace.aiReport.tone.concise') }}</option>
-                  </select>
-                </label>
-                <label class="block text-sm font-medium text-[#34243d]">
-                  {{ languageService.t('workspace.aiReport.detail') }}
-                  <select class="mt-2 w-full rounded-md border border-[#d8d0df] bg-white px-4 py-3 outline-none focus:border-[#6d3a91]" name="aiDetail" [(ngModel)]="aiReportDraft.detailLevel">
-                    <option value="brief">{{ languageService.t('workspace.aiReport.detail.brief') }}</option>
-                    <option value="standard">{{ languageService.t('workspace.aiReport.detail.standard') }}</option>
-                    <option value="detailed">{{ languageService.t('workspace.aiReport.detail.detailed') }}</option>
-                  </select>
-                </label>
-              </div>
-
-              <label class="block text-sm font-medium text-[#34243d]">
-                {{ languageService.t('workspace.aiReport.instructions') }}
-                <textarea
-                  class="mt-2 min-h-28 w-full resize-y rounded-md border border-[#d8d0df] bg-white px-4 py-3 text-sm leading-6 outline-none focus:border-[#6d3a91]"
-                  name="aiInstructions"
-                  maxlength="1200"
-                  [(ngModel)]="aiReportDraft.additionalInstructions"
-                  [placeholder]="languageService.t('workspace.aiReport.instructionsPlaceholder')"
-                ></textarea>
-                <span class="mt-1 block text-right text-xs text-[#9a91a3]">{{ aiReportDraft.additionalInstructions.length }}/1200</span>
-              </label>
-
-              <label class="flex cursor-pointer items-start gap-3 rounded-md border border-[#e7e0eb] bg-[#faf9f6] p-4 text-sm text-[#34243d]">
-                <input class="mt-1" type="checkbox" name="aiRecommendations" [(ngModel)]="aiReportDraft.includeRecommendations" />
-                <span>
-                  <span class="block font-semibold text-[#32124f]">{{ languageService.t('workspace.aiReport.recommendations') }}</span>
-                  <span class="mt-1 block leading-5 text-[#7c7284]">{{ languageService.t('workspace.aiReport.recommendationsHint') }}</span>
-                </span>
-              </label>
-            </div>
-
-            <div class="flex items-center justify-end gap-2 border-t border-[#ebe6ef] bg-[#faf9f6] px-6 py-4">
-              <button class="rounded-md border border-[#d8d0df] px-5 py-3 text-sm font-semibold text-[#32124f]" type="button" [disabled]="aiReportLoading()" (click)="closeAiReportSheet()">
-                {{ languageService.t('workspace.cancel') }}
-              </button>
-              <button class="inline-flex items-center gap-2 rounded-md bg-[#32124f] px-5 py-3 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-45" type="submit" [disabled]="aiReportLoading() || aiReportChartCount() === 0">
-                <svg *ngIf="aiReportLoading()" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle class="opacity-30" cx="12" cy="12" r="9" stroke="currentColor" stroke-width="3"/><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>
-                {{ languageService.t(aiReportLoading() ? 'workspace.aiReport.generating' : 'workspace.aiReport.generate') }}
-              </button>
-            </div>
-          </form>
-        </aside>
-      </div>
+      <app-ai-report-sheet #aiReportSheet [workspaceChartCount]="aiReportChartCount()" />
 
       <div
         *ngIf="drilldownMounted()"
@@ -1459,11 +1332,6 @@ export class WorkspaceDetailComponent implements OnInit {
   readonly snapshotMenuOpen = signal(false);
   readonly snapshotTimestamp = signal('');
 
-  readonly aiReportMounted = signal(false);
-  readonly aiReportOpen = signal(false);
-  readonly aiReportLoading = signal(false);
-  readonly aiReportError = signal<string | null>(null);
-
   readonly exploreOptions = signal<CanvasExploreOptions>({ datasets: [] });
   private exploreOptionsLoaded = false;
   /** Cached explore results keyed by chart id (explorer charts fetch on filter change). */
@@ -1516,11 +1384,9 @@ export class WorkspaceDetailComponent implements OnInit {
 
   private sheetUnmountTimer: number | null = null;
   private drilldownUnmountTimer: number | null = null;
-  private aiReportUnmountTimer: number | null = null;
 
   workspaceDraft: WorkspaceDraft = this.emptyWorkspaceDraft();
   chartDraft: ChartDraft = this.emptyChartDraft();
-  aiReportDraft: AiReportDraft = this.defaultAiReportDraft();
 
   readonly selectedReport = computed(() => {
     const selectedId = this.selectedReportId();
@@ -2128,95 +1994,18 @@ export class WorkspaceDetailComponent implements OnInit {
     }, 300);
   }
 
-  openAiReportSheet(): void {
+  openAiReportSheet(sheet: AiReportSheetComponent): void {
     const report = this.selectedReport();
-    if (!report?.serverId || !report.charts.length) {
-      return;
-    }
+    const serverId = report?.serverId;
+    if (!serverId || !report.charts.length) return;
 
-    if (this.aiReportUnmountTimer !== null) {
-      window.clearTimeout(this.aiReportUnmountTimer);
-      this.aiReportUnmountTimer = null;
-    }
-
-    this.aiReportDraft = this.defaultAiReportDraft();
-    this.aiReportError.set(null);
-    this.aiReportMounted.set(true);
-    // Give the browser one painted frame with the panel off-screen before
-    // transitioning it in. This avoids a first-open layout jump.
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        if (this.aiReportMounted()) {
-          this.aiReportOpen.set(true);
-        }
-      });
-    });
-  }
-
-  closeAiReportSheet(): void {
-    if (this.aiReportLoading()) {
-      return;
-    }
-
-    this.aiReportOpen.set(false);
-    this.aiReportUnmountTimer = window.setTimeout(() => {
-      this.aiReportMounted.set(false);
-      this.aiReportUnmountTimer = null;
-    }, 300);
-  }
-
-  generateAiReport(): void {
-    const report = this.selectedReport();
-    if (!report?.serverId || this.aiReportLoading()) {
-      return;
-    }
-
-    const charts = this.buildAiChartSnapshots();
-    if (!charts.length) {
-      this.aiReportError.set(this.languageService.t('workspace.aiReport.noData'));
-      return;
-    }
-
-    const request: WorkspaceAiReportRequest = {
-      ...this.aiReportDraft,
-      additionalInstructions: this.aiReportDraft.additionalInstructions.trim(),
-      filters: this.appliedFilters(),
-      charts,
-    };
-
-    this.aiReportLoading.set(true);
-    this.aiReportError.set(null);
-    this.reportBuilderService.generateAiReport(report.serverId, request).subscribe({
-      next: (response) => {
-        const blob = response.body;
-        if (!blob) {
-          this.aiReportLoading.set(false);
-          this.aiReportError.set(this.languageService.t('workspace.aiReport.error'));
-          return;
-        }
-
-        const disposition = response.headers.get('content-disposition');
-        const filename = this.downloadFilename(disposition, report.title);
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = filename;
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        window.setTimeout(() => URL.revokeObjectURL(url), 0);
-
-        this.aiReportLoading.set(false);
-        this.closeAiReportSheet();
-      },
-      error: (error: { status?: number }) => {
-        this.aiReportLoading.set(false);
-        this.aiReportError.set(this.languageService.t(
-          error.status === 503
-            ? 'workspace.aiReport.notConfigured'
-            : 'workspace.aiReport.error',
-        ));
-      },
+    sheet.open(report.title, options => {
+      const charts = this.buildAiChartSnapshots();
+      return charts.length ? this.reportBuilderService.generateAiReport(serverId, {
+        ...options,
+        filters: this.appliedFilters(),
+        charts,
+      }) : null;
     });
   }
 
@@ -2272,7 +2061,7 @@ export class WorkspaceDetailComponent implements OnInit {
       return [];
     }
 
-    return this.orderedCharts(report).flatMap((chart) => {
+    return this.orderedCharts(report).flatMap<WorkspaceAiChartSnapshot>((chart) => {
       if (chart.explorer) {
         const result = this.explorerResult(chart);
         if (!result?.rows.length) {
@@ -2284,6 +2073,7 @@ export class WorkspaceDetailComponent implements OnInit {
           title: chart.title,
           chartType: this.languageService.t(`workspace.chartType.${chart.kind}`),
           source: this.exploreDatasetLabel(chart.explorer.dataset),
+          dimension: this.exploreFieldLabel(chart.explorer.dimension, chart.explorer.dimension),
           imageDataUrl: this.chartSnapshotDataUrl(chart),
           series: [{
             name: this.exploreFieldLabel(chart.explorer.measure, chart.explorer.measure),
@@ -2291,6 +2081,7 @@ export class WorkspaceDetailComponent implements OnInit {
             points: result.rows.map((row) => ({
               label: this.explorerKeyLabel(row.key),
               value: row.value,
+              month: chart.explorer?.dimension === 'month' ? row.key : undefined,
             })),
           }],
         }];
@@ -2314,6 +2105,7 @@ export class WorkspaceDetailComponent implements OnInit {
           points: metric.series.map((point) => ({
             label: this.periodDisplay(point.periodStart),
             value: point.value,
+            month: point.periodStart.slice(0, 7),
           })),
         })),
       }];
@@ -3233,43 +3025,6 @@ export class WorkspaceDetailComponent implements OnInit {
       );
       this.reportBuilderService.saveReports(this.customReports());
     });
-  }
-
-  private defaultAiReportDraft(): AiReportDraft {
-    return {
-      language: this.languageService.language() === 'vi' ? 'vi' : 'en',
-      audience: 'leadership',
-      tone: 'constructive',
-      detailLevel: 'standard',
-      additionalInstructions: '',
-      includeRecommendations: true,
-    };
-  }
-
-  private downloadFilename(contentDisposition: string | null, reportTitle: string): string {
-    if (contentDisposition) {
-      const encoded = /filename\*=UTF-8''([^;]+)/i.exec(contentDisposition)?.[1];
-      if (encoded) {
-        try {
-          return decodeURIComponent(encoded);
-        } catch {
-          // Fall back to the regular filename or a locally generated safe name.
-        }
-      }
-
-      const regular = /filename="?([^";]+)"?/i.exec(contentDisposition)?.[1]?.trim();
-      if (regular) {
-        return regular;
-      }
-    }
-
-    const safeTitle = reportTitle
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^a-zA-Z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .toLowerCase() || 'workspace';
-    return `${safeTitle}-ai-report.docx`;
   }
 
   private emptyWorkspaceDraft(): WorkspaceDraft {

@@ -1,3 +1,4 @@
+import { reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { ActivityPeriodSelection, activityPeriodExportFilters } from './activity-period';
 import { Component, computed, HostListener, inject, Input, OnChanges, OnDestroy, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -293,6 +294,22 @@ export class BehaviourReportComponent implements OnChanges, OnDestroy {
         this.loading.set(false);
       },
     });
+  }
+
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.summary();
+    if (this.loading() || this.loadFailed() || !data?.totalRecords) return null;
+    const t = (key: string) => this.languageService.t(`reports.behaviour.${key}`);
+    return { charts: [
+      summaryEvidence('behaviour-summary', this.languageService.t('reports.aiReport.summary'), [
+        [t('totalRecords'), data.totalRecords], [t('students'), data.studentCount],
+        [t('positive'), data.positiveCount], [t('concerning'), data.concerningCount], [t('other'), data.otherCount],
+      ]),
+      reportEvidence('behaviour-grades', t('grades.title'), data.byGrade, row => row.grade, [
+        [t('totalRecords'), row => row.recordCount], [t('students'), row => row.studentCount],
+        [t('positive'), row => row.positiveCount], [t('concerning'), row => row.concerningCount],
+      ]),
+    ] };
   }
 
   async exportExcel(): Promise<void> {

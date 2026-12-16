@@ -1,5 +1,5 @@
 import { NgClass, NgTemplateOutlet } from '@angular/common';
-import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { catchError, firstValueFrom, forkJoin, Observable, of } from 'rxjs';
@@ -31,6 +31,8 @@ import { ScoreReportComponent, ScoreReportMenuKey } from './score-report.compone
 import { ErpMealReportComponent } from './erp-meal-report.component';
 import { BusReportComponent } from './bus-report.component';
 import { ReportExcelExportService, ReportExportLimitError } from './report-excel-export.service';
+import { AiReportSheetComponent } from './ai-report-sheet.component';
+import { reportEvidence, StandardAiEvidence, StandardAiReportSource, summaryEvidence } from './ai-report-evidence';
 import { ReportExportButtonComponent } from './report-export-button.component';
 import { ActivityPeriodFilterComponent } from './activity-period-filter.component';
 import { activityWeeks, activityPeriodExportFilters, ActivityPeriodSelection, normalizeActivityPeriod } from './activity-period';
@@ -122,7 +124,7 @@ interface ClassDrilldownPage {
 
 @Component({
   selector: 'app-static-reports',
-  imports: [FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, BusReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent],
+  imports: [FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, BusReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent, AiReportSheetComponent],
   template: `
     <section class="print-region space-y-6">
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -145,18 +147,34 @@ interface ClassDrilldownPage {
             <a routerLink="/subject-gradebooks" class="mt-3 inline-block text-sm font-semibold text-[#66358b] hover:underline">{{ languageService.t('nav.subjectGradebooks') }}</a>
           }
         </div>
-        <button
-          class="no-print inline-flex items-center gap-2 rounded-md border border-[#d8d0df] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] shadow-sm transition hover:border-[#f3c246] hover:bg-[#fff8e1]"
-          type="button"
-          (click)="printReport()"
-        >
-          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M6 9V2h12v7" />
-            <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
-            <rect width="12" height="8" x="6" y="14" />
-          </svg>
-          {{ languageService.t('reports.print') }}
-        </button>
+        <div class="no-print flex flex-wrap items-center gap-2">
+          <button
+            class="inline-flex items-center gap-2 rounded-md border border-[#d8d0df] bg-white px-4 py-2.5 text-sm font-semibold text-[#32124f] shadow-sm transition hover:border-[#f3c246] hover:bg-[#fff8e1]"
+            type="button"
+            (click)="printReport()"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 9V2h12v7" />
+              <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+              <rect width="12" height="8" x="6" y="14" />
+            </svg>
+            {{ languageService.t('reports.print') }}
+          </button>
+          <button
+            class="inline-flex items-center gap-2 rounded-md border border-[#7b4aa4] bg-[#f7f1fb] px-4 py-2.5 text-sm font-semibold text-[#4a1b73] transition hover:bg-[#efe2f7] disabled:cursor-not-allowed disabled:opacity-40"
+            type="button"
+            [attr.title]="availableAiEvidence() ? null : languageService.t('reports.aiReport.unavailable')"
+            [disabled]="!availableAiEvidence()"
+            (click)="openAiReportSheet(aiReportSheet)"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m12 3-1.4 3.6L7 8l3.6 1.4L12 13l1.4-3.6L17 8l-3.6-1.4L12 3Z" />
+              <path d="m19 14-.8 2.2L16 17l2.2.8L19 20l.8-2.2L22 17l-2.2-.8L19 14Z" />
+              <path d="m5 13-1 2.5L1.5 16.5 4 17.5 5 20l1-2.5 2.5-1L6 15.5 5 13Z" />
+            </svg>
+            {{ languageService.t('workspace.aiReport.button') }}
+          </button>
+        </div>
       </div>
 
       <div
@@ -368,46 +386,46 @@ interface ClassDrilldownPage {
               @case ('support-classes') {
                 <ng-container [ngTemplateOutlet]="supportClasses"></ng-container>
               }
-              @case ('missing-frequency') { <app-learning-review-report reportKey="missing-frequency" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('homework-achievement') { <app-learning-review-report reportKey="homework-achievement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('reading-completion') { <app-learning-review-report reportKey="reading-completion" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('grading-coverage') { <app-learning-review-report reportKey="grading-coverage" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-learning-engagement') { <app-leadership-report reportKey="school-learning-engagement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-assessment-results') { <app-leadership-report reportKey="school-assessment-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-subject-grade-average') { <app-score-report reportKey="school-subject-grade-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('subject-band-by-subject') { <app-score-report reportKey="subject-band-by-subject" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('subject-band-by-grade') { <app-score-report reportKey="subject-band-by-grade" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('subject-band-by-class') { <app-score-report reportKey="subject-band-by-class" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-score-histogram') { <app-score-report reportKey="school-score-histogram" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('subject-assessment-average') { <app-score-report reportKey="subject-assessment-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-current-course-score') { <app-score-report reportKey="school-current-course-score" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('subject-class-results') { <app-score-report reportKey="subject-class-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-top-students') { <app-score-report reportKey="school-top-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('school-bottom-students') { <app-score-report reportKey="school-bottom-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('missing-frequency') { <app-learning-review-report #aiReportSource reportKey="missing-frequency" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('homework-achievement') { <app-learning-review-report #aiReportSource reportKey="homework-achievement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('reading-completion') { <app-learning-review-report #aiReportSource reportKey="reading-completion" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('grading-coverage') { <app-learning-review-report #aiReportSource reportKey="grading-coverage" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-learning-engagement') { <app-leadership-report #aiReportSource reportKey="school-learning-engagement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-assessment-results') { <app-leadership-report #aiReportSource reportKey="school-assessment-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-subject-grade-average') { <app-score-report #aiReportSource reportKey="school-subject-grade-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('subject-band-by-subject') { <app-score-report #aiReportSource reportKey="subject-band-by-subject" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('subject-band-by-grade') { <app-score-report #aiReportSource reportKey="subject-band-by-grade" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('subject-band-by-class') { <app-score-report #aiReportSource reportKey="subject-band-by-class" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-score-histogram') { <app-score-report #aiReportSource reportKey="school-score-histogram" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('subject-assessment-average') { <app-score-report #aiReportSource reportKey="subject-assessment-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-current-course-score') { <app-score-report #aiReportSource reportKey="school-current-course-score" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('subject-class-results') { <app-score-report #aiReportSource reportKey="subject-class-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-top-students') { <app-score-report #aiReportSource reportKey="school-top-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-bottom-students') { <app-score-report #aiReportSource reportKey="school-bottom-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('support-students') {
                 <ng-container [ngTemplateOutlet]="supportStudents"></ng-container>
               }
               @case ('behaviour-analysis') {
-                <app-behaviour-report [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
+                <app-behaviour-report #aiReportSource [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
               }
               @case ('health-diagnoses') {
-                <app-health-report report="diagnoses" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
+                <app-health-report #aiReportSource report="diagnoses" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
               }
               @case ('health-frequent-students') {
-                <app-health-report report="frequent-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
+                <app-health-report #aiReportSource report="frequent-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
               }
               @case ('health-student-visits') {
-                <app-health-report report="student-visits" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
+                <app-health-report #aiReportSource report="student-visits" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
               }
-              @case ('meal-ordered-no-ticket') { <app-erp-meal-report report="ordered-no-ticket" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('meal-ordered-not-eaten') { <app-erp-meal-report report="ordered-not-eaten" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('meal-no-order') { <app-erp-meal-report report="no-order" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('meal-coffee-frequency') { <app-erp-meal-report report="coffee-frequency" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('bus-routes') { <app-bus-report dimension="route" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
-              @case ('bus-directions') { <app-bus-report dimension="direction" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('meal-ordered-no-ticket') { <app-erp-meal-report #aiReportSource report="ordered-no-ticket" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('meal-ordered-not-eaten') { <app-erp-meal-report #aiReportSource report="ordered-not-eaten" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('meal-no-order') { <app-erp-meal-report #aiReportSource report="no-order" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('meal-coffee-frequency') { <app-erp-meal-report #aiReportSource report="coffee-frequency" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('bus-routes') { <app-bus-report #aiReportSource dimension="route" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('bus-directions') { <app-bus-report #aiReportSource dimension="direction" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @default {
                 @if (activeSupplementalReport(); as report) {
-                  <app-supplemental-report
+                  <app-supplemental-report #aiReportSource
                     [report]="report"
                     [academicYear]="selectedYear"
                     [term]="selectedTerm"
@@ -422,6 +440,8 @@ interface ClassDrilldownPage {
         </main>
       </div>
     </section>
+
+    <app-ai-report-sheet #aiReportSheet />
 
     <ng-template #reportHeader let-titleKey="titleKey" let-descriptionKey="descriptionKey">
       <div class="border-b border-[#eee8f1] px-5 py-5 sm:px-6">
@@ -1166,6 +1186,16 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
   readonly averageCanvasScorePercentage = computed(() =>
     this.metricValue('canvas-current-score-avg'),
   );
+
+  private readonly aiReportSource = viewChild<StandardAiReportSource>('aiReportSource');
+  readonly availableAiEvidence = computed(() => {
+    if (this.loading() || this.reportLoading() || this.loadFailed() || this.activeReportAwaitingData()) return null;
+    const reportId = this.activeReport();
+    const evidence = ['learning-diligence', 'support-classes', 'support-students'].includes(reportId)
+      ? this.staticAiReportEvidence(reportId)
+      : this.aiReportSource()?.aiReportEvidence();
+    return evidence?.charts.some(chart => chart.series.length > 0) ? evidence : null;
+  });
 
   readonly activeSupplementalReport = computed(() =>
     this.visibleReportGroups().flatMap((group) => group.items)
@@ -1936,6 +1966,75 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  openAiReportSheet(sheet: AiReportSheetComponent): void {
+    const item = this.visibleReportGroups().flatMap(group => group.items).find(report => report.id === this.activeReport());
+    const evidence = this.availableAiEvidence();
+    if (!item || !evidence) return;
+
+    const t = (key: string) => this.languageService.t(key);
+    const title = t(item.titleKey);
+    const description = t(item.id === 'learning-diligence' ? 'reports.learning.longDescription' : item.descriptionKey);
+    const appliedFilters = new Map<string, string | number | null | undefined>([
+      [t('reports.academicYear'), this.formatYear(this.selectedYear)],
+      [t('reports.term'), this.termLabel(this.selectedTerm)],
+      ...(evidence.filters ?? []),
+      ...(this.supportsActivityPeriod() && evidence.usesActivityPeriod !== false
+        ? activityPeriodExportFilters(this.selectedYear, this.activityPeriod, t) : []),
+    ]);
+    const filters = [...appliedFilters]
+      .filter(([, value]) => value != null && value !== '')
+      .map(([label, value]) => ({ label, value: String(value) }));
+    const charts = evidence.charts.filter(chart => chart.series.length > 0);
+    sheet.open(title, options => this.reportBuilder.generateStandardAiReport({
+      ...options, title, description, filters, charts,
+    }));
+  }
+
+  private staticAiReportEvidence(reportId: StaticReportId): StandardAiEvidence | null {
+    const t = (key: string) => this.languageService.t(key);
+    const summary = t('reports.aiReport.summary');
+    if (reportId === 'learning-diligence') {
+      const rows = this.learningRows();
+      return {
+        filters: [[t('reports.canvasAverage'), t('reports.activityPeriod.courseScoreHint')]],
+        charts: [
+          summaryEvidence('canvas-average', t('reports.canvasAverage'), [
+            [`${t('reports.canvasAverage')} (%)`, this.averageCanvasScorePercentage()],
+          ]),
+          reportEvidence('learning-indicators', t('reports.learning.title'), rows, row => t(row.indicatorKey), [
+            [t('reports.table.result'), row => row.value, '%'],
+            [t('reports.aiReport.numerator'), row => row.numerator],
+            [t('reports.aiReport.denominator'), row => row.denominator],
+            [t('reports.table.benchmark'), row => row.inverse ? 5 : 90, '%'],
+          ]),
+        ],
+      };
+    }
+    if (reportId === 'support-classes') {
+      const data = this.supportSummary();
+      if (!data) return null;
+      return {
+        filters: [
+          [t('reports.classes.subject'), data.subjectName],
+          [t('reports.classes.lowScoreThreshold'), this.formatPercent(data.lowScoreThreshold ?? null)],
+          [t('reports.classes.viewLabel'), t(this.cohortView() === 'grade' ? 'reports.classes.gradeView' : 'reports.classes.classView')],
+          [t('reports.table.status'), this.classRulesSummary()],
+        ],
+        charts: [reportEvidence('support-cohorts', t('reports.classes.title'), this.filteredClassRows(), row => row.label, [
+          [t('reports.table.students'), row => row.students],
+          [t('reports.table.needSupport'), row => row.atRisk],
+          [t('reports.classes.subjectAverage'), row => row.averageCanvasScorePercentage, '%'],
+          [t('reports.classes.noScores'), row => row.noScoreStudents],
+        ])],
+      };
+    }
+    if (this.studentsLoading() || this.studentsLoadFailed() || !this.studentTotalCount()) return null;
+    return {
+      filters: [[t('reports.table.signals'), t('reports.activityPeriod.supportSignalsHint')]],
+      charts: [summaryEvidence('support-students', summary, [[t('reports.students.title'), this.studentTotalCount()]])],
+    };
   }
 
   printReport(): void {

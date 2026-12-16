@@ -21,7 +21,8 @@ public class WorkspaceAiReportDocumentService
         string workspaceDescription,
         GenerateWorkspaceAiReportRequestDto request,
         WorkspaceAiNarrative narrative,
-        string generatedBy)
+        string generatedBy,
+        bool isStandardReport = false)
     {
         using var stream = new MemoryStream();
         using (var document = WordprocessingDocument.Create(stream, WordprocessingDocumentType.Document, true))
@@ -64,6 +65,10 @@ public class WorkspaceAiReportDocumentService
                 .GroupBy(section => section.ChartId)
                 .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
             uint imageId = 1;
+            var english = request.Language == "en";
+            var evidenceLabel = isStandardReport
+                ? (english ? "Summary data" : "Dữ liệu tổng hợp")
+                : (english ? "Chart" : "Biểu đồ");
 
             foreach (var chart in request.Charts)
             {
@@ -71,8 +76,8 @@ public class WorkspaceAiReportDocumentService
                 body.Append(Paragraph(section?.Heading?.Trim() is { Length: > 0 } heading ? heading : chart.Title, "Heading1"));
                 body.Append(Paragraph(
                     request.Language == "en"
-                        ? $"Chart: {chart.Title} | Type: {chart.ChartType} | Source: {chart.Source}"
-                        : $"Biểu đồ: {chart.Title} | Loại: {chart.ChartType} | Nguồn: {chart.Source}",
+                        ? $"{evidenceLabel}: {chart.Title} | Type: {chart.ChartType} | Source: {chart.Source}"
+                        : $"{evidenceLabel}: {chart.Title} | Loại: {chart.ChartType} | Nguồn: {chart.Source}",
                     "Metadata",
                     keepWithNext: true));
 
@@ -87,7 +92,7 @@ public class WorkspaceAiReportDocumentService
                 if (section == null)
                 {
                     body.Append(Paragraph(
-                        request.Language == "en" ? "AI analysis was not available for this chart." : "Chưa có phân tích AI cho biểu đồ này.",
+                        english ? "AI analysis was not available for this section." : "Chưa có phân tích AI cho mục này.",
                         "Normal"));
                     continue;
                 }
@@ -107,7 +112,7 @@ public class WorkspaceAiReportDocumentService
             if (request.IncludeRecommendations && narrative.OverallRecommendations.Count > 0)
             {
                 AppendList(body,
-                    request.Language == "en" ? "Cross-chart priorities" : "Ưu tiên tổng hợp",
+                    english ? (isStandardReport ? "Overall priorities" : "Cross-chart priorities") : "Ưu tiên tổng hợp",
                     narrative.OverallRecommendations,
                     "Heading1");
             }
@@ -120,11 +125,14 @@ public class WorkspaceAiReportDocumentService
                     "Heading1");
             }
 
-            body.Append(Paragraph(
-                request.Language == "en"
+            var disclaimer = isStandardReport
+                ? (english
+                    ? "Gemini generated this document from the selected report's filtered summary data. Review findings alongside school context before taking action."
+                    : "Gemini tạo tài liệu này từ dữ liệu tổng hợp của báo cáo theo bộ lọc đã chọn. Cần xem xét các nhận định cùng bối cảnh thực tế của nhà trường trước khi hành động.")
+                : (english
                     ? "This report was generated with Gemini from the aggregated charts visible in the workspace. Review findings alongside school context before taking action."
-                    : "Báo cáo này được Gemini tạo từ dữ liệu tổng hợp hiển thị trong không gian làm việc. Cần xem xét các nhận định cùng bối cảnh thực tế của nhà trường trước khi hành động.",
-                "Disclaimer"));
+                    : "Báo cáo này được Gemini tạo từ dữ liệu tổng hợp hiển thị trong không gian làm việc. Cần xem xét các nhận định cùng bối cảnh thực tế của nhà trường trước khi hành động.");
+            body.Append(Paragraph(disclaimer, "Disclaimer"));
 
             body.Append(new SectionProperties(
                 new HeaderReference { Type = HeaderFooterValues.Default, Id = headerRelationshipId },

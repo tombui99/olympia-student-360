@@ -1,3 +1,4 @@
+import { reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { Component, HostListener, inject, Input, OnChanges, OnDestroy, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -283,6 +284,7 @@ export class ErpMealReportComponent implements OnChanges, OnDestroy {
   className = '';
   search = '';
   private requestId = 0;
+  private appliedQuery: MealReportQuery | null = null;
   private detailsRequestId = 0;
   private detailContext: { query: MealReportQuery; key: string } | null = null;
   private searchTimer: number | undefined;
@@ -370,14 +372,16 @@ export class ErpMealReportComponent implements OnChanges, OnDestroy {
     const { from, to } = this.effectiveRange();
     this.loading.set(true);
     this.failed.set(false);
-    this.service.summary({
+    const query: MealReportQuery = {
       report: this.report, groupBy: this.groupBy, from, to,
       meal: this.report === 'coffee-frequency' ? undefined : this.meal || undefined,
       grade: this.grade, className: this.className, search: this.search.trim(),
       page, pageSize: 20,
-    }).subscribe({
+    };
+    this.service.summary(query).subscribe({
       next: (response) => {
         if (requestId !== this.requestId) return;
+        this.appliedQuery = query;
         this.data.set(response);
         this.page.set(response.page);
         this.loading.set(false);
@@ -388,6 +392,35 @@ export class ErpMealReportComponent implements OnChanges, OnDestroy {
         this.loading.set(false);
       },
     });
+  }
+
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.data();
+    const query = this.appliedQuery;
+    if (this.loading() || this.failed() || !data?.totalCount || !query) return null;
+    const t = (key: string) => this.languageService.t(key);
+    const count = t(this.countLabelKey());
+    const charts = [summaryEvidence('meal-summary', t('reports.aiReport.summary'), [
+      [count, query.report === 'coffee-frequency' ? data.totalUnits : data.totalEvents],
+      [t('reports.meals.students'), data.totalStudents],
+    ])];
+    if (!query.groupBy.startsWith('student')) {
+      charts.push(reportEvidence('meal-groups', `${t(`reports.meals.group.${query.groupBy}`)} · ${t('reports.aiReport.currentPage')}`,
+        data.items, row => row.label, [
+          [count, row => row.count], [t('reports.meals.students'), row => row.studentCount],
+        ]));
+    }
+    return {
+      usesActivityPeriod: false,
+      filters: [
+        [t('reports.term'), `${query.from} – ${query.to}`],
+        [t('reports.meals.grade'), query.grade],
+        [t('reports.meals.class'), query.className],
+        [t('reports.meals.mealFilter'), query.meal ? t(`reports.meals.meal.${query.meal}`) : ''],
+        [count, t(this.countMeaningKey())],
+      ],
+      charts,
+    };
   }
 
   async exportExcel(): Promise<void> {

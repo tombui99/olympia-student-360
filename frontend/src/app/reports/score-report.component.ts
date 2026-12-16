@@ -1,3 +1,4 @@
+import { EvidenceColumn, reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { isAssessmentCategory, assessmentCategoryChoices } from './assessment-categories';
 import { Component, computed, inject, Input, OnChanges, OnDestroy, OnInit, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -520,6 +521,44 @@ export class ScoreReportComponent implements OnInit, OnChanges, OnDestroy {
     });
   }
 
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.data();
+    const applied = this.appliedQuery;
+    if (this.loading() || this.error() || !data?.aggregateAvailable || !data.rows.length || !applied) return null;
+
+    const title = this.t(this.reportBase() + '.title');
+    const scoreKey = primaryValueKeyForExport(data.unit);
+    const score = this.t(scoreKey);
+    const count = this.t('reports.score.scoreCount');
+    const unit = data.unit === 'percent' ? '%' : '/10';
+    const total = data.total;
+    const charts = [summaryEvidence('score-totals', this.t('reports.aiReport.summary'), [
+      [this.t('reports.leadership.students'), total.studentCount],
+      [count, total.scoreCount], [`${score} (${unit})`, total.averageScore],
+    ])];
+
+    if (this.isRanking()) {
+      const scores = data.rows.flatMap(row => row.averageScore == null ? [] : [row.averageScore]);
+      charts.push(summaryEvidence('score-ranking-summary', title, [
+        [this.t('reports.leadership.students'), scores.length],
+        [`${score} (${unit})`, scores.length > 1 ? scores.reduce((sum, value) => sum + value, 0) / scores.length : null],
+      ]));
+    } else {
+      const label = (row: ScoreReportRow) => this.isMatrix()
+        ? [row.subjectName || row.label, row.grade].filter(Boolean).join(' · ')
+        : this.isHistogram() ? this.binLabel(row) : row.label;
+      const columns: ReadonlyArray<EvidenceColumn<ScoreReportRow>> = this.isBandReport() ? [
+        ['A+', row => row.aPlus], ['A', row => row.a], ['B', row => row.b], ['C', row => row.c], ['D', row => row.d],
+        [this.t('reports.score.cdRate'), row => row.cdPercent, '%'],
+        [count, row => row.scoreCount],
+      ] : this.isHistogram() ? [[count, row => row.scoreCount]] : [
+        [score, row => row.averageScore, unit], [count, row => row.scoreCount],
+      ];
+      charts.push(reportEvidence('score-breakdown', title, data.rows, label, columns));
+    }
+    return { usesActivityPeriod: !this.isCourseScore(), filters: this.appliedExportFilters(applied), charts };
+  }
+
   async exportExcel(): Promise<void> {
     const result = this.data();
     const applied = this.appliedQuery;
@@ -527,29 +566,6 @@ export class ScoreReportComponent implements OnInit, OnChanges, OnDestroy {
     this.exporting.set(true);
     try {
       const title = this.t(this.reportBase() + '.title');
-      const filters: Array<[string, string]> = [
-        [this.t('reports.score.englishScope'), this.englishProgrammeNotice(applied.englishProgrammes)],
-        ...(!this.isCourseScore() ? [
-          [this.t('reports.learningReview.month'), String(applied.month ?? this.t('reports.learningReview.allMonths'))] as [string, string],
-          [this.t('reports.activityPeriod.week'), activityWeeks(applied.academicYear).find(week => week.value === applied.weekStart)?.label ?? this.t('reports.activityPeriod.allWeeks')] as [string, string],
-        ] : []),
-        [this.t('reports.score.schoolLevel'), applied.schoolLevel ? this.schoolLevelLabel(applied.schoolLevel) : this.t('reports.score.allSchoolLevels')],
-        [this.t('reports.leadership.grade'), applied.grade || this.t('reports.leadership.allGrades')],
-        [this.t('reports.leadership.homeroom'), applied.homeroom || this.t('reports.leadership.allHomerooms')],
-        ...(this.showSubjectFilter() ? [
-          [this.t('reports.score.subject'), this.options()?.subjects.find(subject => subject.code === applied.subjectCode)?.name || this.t('reports.score.allSubjects')] as [string, string],
-        ] : []),
-        ...(this.showSectionFilter() ? [
-          [this.t('reports.score.section'), applied.canvasSectionName || this.t('reports.score.allSections')] as [string, string],
-        ] : []),
-        ...(!this.isCourseScore() ? [
-          [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)] as [string, string],
-        ] : []),
-        ...(this.isRanking() ? [
-          [this.t('reports.score.rankingLimit'), String(applied.rankingLimit)] as [string, string],
-        ] : []),
-        [this.t('reports.leadership.subaccounts'), this.selectedSubaccountOptions(applied.subaccountIds).map(account => account.name).join(', ') || this.t('reports.leadership.allSubaccounts')],
-      ];
       const labelColumn = { header: this.rowHeading(), value: (row: ScoreReportRow) => row.label };
       const columns: ReportExportColumn<ScoreReportRow>[] = this.isBandReport() ? [
         labelColumn,
@@ -578,12 +594,38 @@ export class ScoreReportComponent implements OnInit, OnChanges, OnDestroy {
         { header: this.t(primaryValueKeyForExport(result.unit)), value: (row: ScoreReportRow) => row.averageScore, format: result.unit === 'percent' ? 'percentage' : 'decimal' },
         { header: this.t('reports.score.scoreCount'), value: (row: ScoreReportRow) => row.scoreCount },
       ];
-      await this.excel.download({ fileName: `${title}-${this.academicYear}-${this.term}`, title, period: this.periodLabel, filters, columns, rows: result.rows });
+      await this.excel.download({ fileName: `${title}-${this.academicYear}-${this.term}`, title, period: this.periodLabel, filters: this.appliedExportFilters(applied), columns, rows: result.rows });
     } catch {
       this.toast.error(this.t('reports.exportError'));
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  private appliedExportFilters(applied: ScoreReportQuery): Array<[string, string]> {
+    return [
+      [this.t('reports.score.englishScope'), this.englishProgrammeNotice(applied.englishProgrammes)],
+      ...(!this.isCourseScore() ? [
+        [this.t('reports.learningReview.month'), String(applied.month ?? this.t('reports.learningReview.allMonths'))] as [string, string],
+        [this.t('reports.activityPeriod.week'), activityWeeks(applied.academicYear).find(week => week.value === applied.weekStart)?.label ?? this.t('reports.activityPeriod.allWeeks')] as [string, string],
+      ] : []),
+      [this.t('reports.score.schoolLevel'), applied.schoolLevel ? this.schoolLevelLabel(applied.schoolLevel) : this.t('reports.score.allSchoolLevels')],
+      [this.t('reports.leadership.grade'), applied.grade || this.t('reports.leadership.allGrades')],
+      [this.t('reports.leadership.homeroom'), applied.homeroom || this.t('reports.leadership.allHomerooms')],
+      ...(this.showSubjectFilter() ? [
+        [this.t('reports.score.subject'), this.options()?.subjects.find(subject => subject.code === applied.subjectCode)?.name || this.t('reports.score.allSubjects')] as [string, string],
+      ] : []),
+      ...(this.showSectionFilter() ? [
+        [this.t('reports.score.section'), applied.canvasSectionName || this.t('reports.score.allSections')] as [string, string],
+      ] : []),
+      ...(!this.isCourseScore() ? [
+        [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)] as [string, string],
+      ] : []),
+      ...(this.isRanking() ? [
+        [this.t('reports.score.rankingLimit'), String(applied.rankingLimit)] as [string, string],
+      ] : []),
+      [this.t('reports.leadership.subaccounts'), this.selectedSubaccountOptions(applied.subaccountIds).map(account => account.name).join(', ') || this.t('reports.leadership.allSubaccounts')],
+    ];
   }
 
   private defaultQuery(): ScoreReportQuery {

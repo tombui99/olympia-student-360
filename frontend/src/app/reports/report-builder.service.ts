@@ -191,15 +191,23 @@ export interface SystemUser {
   role?: string | null;
 }
 
-export interface WorkspaceAiReportRequest {
+export interface AiReportOptions {
   language: 'en' | 'vi';
   audience: 'leadership' | 'teachers' | 'parents';
   tone: 'constructive' | 'formal' | 'concise';
   detailLevel: 'brief' | 'standard' | 'detailed';
-  additionalInstructions: string;
+  focus: 'balanced' | 'patterns' | 'strengths' | 'concerns' | 'data-quality';
   includeRecommendations: boolean;
+}
+
+export interface WorkspaceAiReportRequest extends AiReportOptions {
   filters: { label: string; value: string }[];
   charts: WorkspaceAiChartSnapshot[];
+}
+
+export interface StandardAiReportRequest extends WorkspaceAiReportRequest {
+  title: string;
+  description: string;
 }
 
 export interface WorkspaceAiChartSnapshot {
@@ -207,11 +215,12 @@ export interface WorkspaceAiChartSnapshot {
   title: string;
   chartType: string;
   source: string;
+  dimension?: string;
   imageDataUrl?: string | null;
   series: {
     name: string;
     unit: string;
-    points: { label: string; value: number | null }[];
+    points: { label: string; value: number | null; month?: string }[];
   }[];
 }
 
@@ -336,6 +345,14 @@ export class ReportBuilderService {
       `${this.basePath}/api/reports/custom/${reportId}/ai-report`,
       request,
       { observe: 'response', responseType: 'blob' },
+    );
+  }
+
+  generateStandardAiReport(request: StandardAiReportRequest): Observable<HttpResponse<Blob>> {
+    return this.http.post(
+      `${this.basePath}/api/reports/standard/ai-report`,
+      request,
+      { observe: 'response', responseType: 'blob', context: new HttpContext().set(SKIP_GLOBAL_API_LOADING, true) },
     );
   }
 

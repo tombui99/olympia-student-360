@@ -18,17 +18,20 @@ public class WorkspaceAiReportsController : ControllerBase
     private readonly AppDbContext _context;
     private readonly GeminiService _gemini;
     private readonly WorkspaceAiReportDocumentService _documents;
+    private readonly UserAccessService _access;
     private readonly ILogger<WorkspaceAiReportsController> _logger;
 
     public WorkspaceAiReportsController(
         AppDbContext context,
         GeminiService gemini,
         WorkspaceAiReportDocumentService documents,
+        UserAccessService access,
         ILogger<WorkspaceAiReportsController> logger)
     {
         _context = context;
         _gemini = gemini;
         _documents = documents;
+        _access = access;
         _logger = logger;
     }
 
@@ -58,12 +61,48 @@ public class WorkspaceAiReportsController : ControllerBase
             return BadRequest(new { Message = "At least one valid workspace chart with data is required." });
         }
 
+        return await GenerateDocument(report.Title, report.Description, request, username,
+            $"workspace {reportId}", false, cancellationToken);
+    }
+
+    [HttpPost("~/api/reports/standard/ai-report")]
+    [RequestSizeLimit(1_000_000)]
+    [Produces("application/vnd.openxmlformats-officedocument.wordprocessingml.document")]
+    public async Task<IActionResult> GenerateStandard(
+        [FromBody] GenerateStandardAiReportRequestDto request,
+        CancellationToken cancellationToken)
+    {
+        var username = User.FindFirstValue(ClaimTypes.Name);
+        if (string.IsNullOrWhiteSpace(username)) return Unauthorized();
+
+        var access = _access.Current;
+        if (!access.CanAccessAcademic && !access.CanAccessHealth && !access.CanAccessMeals && !access.CanAccessBus)
+        {
+            return Forbid();
+        }
+
+        var title = Cut(request.Title, 200);
+        Sanitize(request, null);
+        if (title.Length == 0 || !request.Charts.Any(chart =>
+                chart.Series.Any(series => series.Points.Any(point => point.Value.HasValue))))
+        {
+            return BadRequest(new { Message = "A report title and numeric summary are required." });
+        }
+
+        return await GenerateDocument(title, Cut(request.Description, 600), request, username,
+            "standard report", true, cancellationToken);
+    }
+
+    private async Task<IActionResult> GenerateDocument(
+        string title, string description, GenerateWorkspaceAiReportRequestDto request, string username,
+        string reportContext, bool isStandardReport, CancellationToken cancellationToken)
+    {
         try
         {
             var narrative = await _gemini.GenerateWorkspaceReportAsync(
-                report.Title, report.Description, request, cancellationToken);
-            var bytes = _documents.Build(report.Title, report.Description, request, narrative, username);
-            var fileName = $"{SafeFileName(report.Title)}-AI-report-{DateTime.Now:yyyyMMdd}.docx";
+                title, request, cancellationToken, isStandardReport);
+            var bytes = _documents.Build(title, description, request, narrative, username, isStandardReport);
+            var fileName = $"{SafeFileName(title)}-AI-report-{DateTime.Now:yyyyMMdd}.docx";
             return File(bytes,
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 fileName);
@@ -75,8 +114,8 @@ public class WorkspaceAiReportsController : ControllerBase
         catch (GeminiProviderException ex) when (ex.IsCredentialFailure)
         {
             _logger.LogError(
-                "Gemini credentials were rejected while generating report {ReportId}; provider status {Status}.",
-                reportId,
+                "Gemini credentials were rejected while generating {ReportContext}; provider status {Status}.",
+                reportContext,
                 (int)ex.ProviderStatusCode);
             return Problem(
                 "Gemini credentials were rejected. Update the server API key and try again.",
@@ -86,8 +125,8 @@ public class WorkspaceAiReportsController : ControllerBase
         {
             _logger.LogWarning(
                 ex,
-                "Gemini failed while generating report {ReportId}; provider status {Status}.",
-                reportId,
+                "Gemini failed while generating {ReportContext}; provider status {Status}.",
+                reportContext,
                 (int)ex.ProviderStatusCode);
             return Problem(
                 "Gemini could not generate the report. Please try again.",
@@ -95,33 +134,33 @@ public class WorkspaceAiReportsController : ControllerBase
         }
         catch (HttpRequestException ex)
         {
-            _logger.LogWarning(ex, "Gemini failed while generating report {ReportId}.", reportId);
+            _logger.LogWarning(ex, "Gemini failed while generating {ReportContext}.", reportContext);
             return Problem(
                 "Gemini could not generate the report. Please try again.",
                 statusCode: StatusCodes.Status502BadGateway);
         }
         catch (InvalidDataException ex)
         {
-            _logger.LogWarning(ex, "Gemini returned an invalid report for workspace {ReportId}.", reportId);
+            _logger.LogWarning(ex, "Gemini returned an invalid report for {ReportContext}.", reportContext);
             return Problem("Gemini returned an invalid report. Please try again.", statusCode: StatusCodes.Status502BadGateway);
         }
     }
 
     private static GenerateWorkspaceAiReportRequestDto Sanitize(
         GenerateWorkspaceAiReportRequestDto request,
-        HashSet<string> allowedChartIds)
+        HashSet<string>? allowedChartIds)
     {
         request.Language = request.Language == "en" ? "en" : "vi";
         request.Audience = new[] { "leadership", "teachers", "parents" }.Contains(request.Audience) ? request.Audience : "leadership";
         request.Tone = new[] { "constructive", "formal", "concise" }.Contains(request.Tone) ? request.Tone : "constructive";
         request.DetailLevel = new[] { "brief", "standard", "detailed" }.Contains(request.DetailLevel) ? request.DetailLevel : "standard";
-        request.AdditionalInstructions = Cut(request.AdditionalInstructions, 1200);
         request.Filters = request.Filters.Take(20)
             .Select(item => new WorkspaceAiFilterDto { Label = Cut(item.Label, 100)!, Value = Cut(item.Value, 250)! })
             .Where(item => item.Label.Length > 0 && item.Value.Length > 0)
             .ToList();
         request.Charts = request.Charts
-            .Where(chart => allowedChartIds.Contains(chart.ChartId))
+            .Where(chart => !string.IsNullOrWhiteSpace(chart.ChartId)
+                && (allowedChartIds?.Contains(chart.ChartId) ?? chart.ChartId.Length <= 100))
             .GroupBy(chart => chart.ChartId, StringComparer.Ordinal)
             .Select(group => group.First())
             .Take(20)
@@ -131,7 +170,8 @@ public class WorkspaceAiReportsController : ControllerBase
                 Title = Cut(chart.Title, 200)!,
                 ChartType = Cut(chart.ChartType, 40)!,
                 Source = Cut(chart.Source, 100)!,
-                ImageDataUrl = chart.ImageDataUrl,
+                Dimension = Cut(chart.Dimension, 100),
+                ImageDataUrl = allowedChartIds == null ? null : chart.ImageDataUrl,
                 Series = chart.Series.Take(12).Select(series => new WorkspaceAiSeriesDto
                 {
                     Name = Cut(series.Name, 160)!,
@@ -139,7 +179,8 @@ public class WorkspaceAiReportsController : ControllerBase
                     Points = series.Points.Take(200).Select(point => new WorkspaceAiPointDto
                     {
                         Label = Cut(point.Label, 120)!,
-                        Value = point.Value
+                        Value = point.Value,
+                        Month = Cut(point.Month, 16)
                     }).Where(point => point.Label.Length > 0).ToList()
                 }).Where(series => series.Name.Length > 0 && series.Points.Count > 0).ToList()
             })
@@ -216,7 +257,7 @@ public class WorkspaceAiReportsController : ControllerBase
         catch (JsonException) { return []; }
     }
 
-    private static string? Cut(string? value, int length)
+    private static string Cut(string? value, int length)
     {
         if (string.IsNullOrWhiteSpace(value)) return string.Empty;
         var clean = value.Trim();

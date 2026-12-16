@@ -1,3 +1,4 @@
+import { reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { isAssessmentCategory, assessmentCategoryChoices } from './assessment-categories';
 import { Component, computed, inject, Input, OnChanges, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -412,6 +413,47 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
     this.syncQueryToUrl();
     this.fetchPage();
   }
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.result();
+    const applied = this.appliedQuery;
+    if (this.loading() || this.error() || !data?.aggregateAvailable || !applied) return null;
+    const summary = this.t('reports.aiReport.summary');
+    const charts = [];
+    if (data.totalCount) {
+      charts.push(summaryEvidence('learning-review-summary', summary, [
+        [this.t('reports.learningReview.results'), data.totalCount],
+      ]));
+      if (this.reportKey === 'missing-frequency' || this.reportKey === 'reading-completion') {
+        const submitted = data.rows.reduce((sum, row) => sum + row.submitted, 0);
+        const missing = data.rows.reduce((sum, row) => sum + row.missing, 0);
+        charts.push(summaryEvidence('learning-activities', this.t('reports.aiReport.currentPage'), [
+          [this.t('reports.learningReview.submitted'), submitted],
+          [this.t('reports.learningReview.missing'), missing],
+        ]));
+      }
+    }
+    const subjects = new Map(data.summarySubjects?.map(subject => [subject.id, subject.name]));
+    const classCells = (data.classSummary ?? []).flatMap(row => row.cells.filter(cell => cell.students)
+      .map(cell => ({ ...cell, label: [row.homeroom || row.grade, subjects.get(cell.subjectId)].filter(Boolean).join(' · ') })));
+    charts.push(reportEvidence('homework-classes', this.t('reports.learningReview.classSummary'), classCells, cell => cell.label, [
+      [this.t('reports.table.students'), cell => cell.students],
+      [this.t('reports.learningReview.scoredStudents'), cell => cell.scoredStudents],
+      [this.t('reports.learningReview.rate'), cell => cell.rate, '%'],
+    ]));
+    if (this.reportKey === 'grading-coverage') {
+      charts.push(reportEvidence('grading-courses', `${this.t('reports.learningReview.course')} · ${this.t('reports.aiReport.currentPage')}`,
+        data.rows, row => row.name, [
+          [this.t('reports.learningReview.submitted'), row => row.submitted],
+          [this.t('reports.learningReview.graded'), row => row.graded],
+          [this.t('reports.learningReview.rate'), row => row.rate, '%'],
+        ]));
+    }
+    return {
+      filters: this.appliedExportFilters(applied).filter(([, value]) => value !== '—'),
+      charts,
+    };
+  }
+
   async exportExcel(): Promise<void> {
     const applied = this.appliedQuery;
     if (!applied || this.exporting()) return;
@@ -426,30 +468,11 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
         };
       });
       const title = this.t(`reports.learningReview.${this.reportKey}.title`);
-      const courseNames = (this.options()?.courses ?? [])
-        .filter(course => applied.courseIds.includes(course.id)).map(course => course.name);
-      const subaccountNames = this.selectedSubaccountOptions(applied.subaccountIds)
-        .map(account => account.name);
-      const assignmentNames = this.assignments()
-        .filter(assignment => applied.assignmentIds.includes(assignment.id)).map(assignment => assignment.name);
       await this.excel.download({
         fileName: `${title}-${this.academicYear}-${this.term}`,
         title,
         period: this.periodLabel,
-        filters: [
-          [this.t('reports.learningReview.month'), applied.month ?? this.t('reports.learningReview.allMonths')],
-          [this.t('reports.activityPeriod.week'), this.weekLabel(applied)],
-          [this.t('reports.learningReview.courses'), courseNames.length ? courseNames.join(', ') : this.t('reports.learningReview.allCoursesShort')],
-          [this.t('reports.leadership.subaccounts'), subaccountNames.length ? subaccountNames.join(', ') : this.t('reports.leadership.allSubaccounts')],
-          [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)],
-          [this.t('reports.learningReview.assignmentGroups'), applied.assignmentGroupNames.length ? applied.assignmentGroupNames.join(', ') : this.t('reports.learningReview.allGroupsShort')],
-          [this.t('reports.learningReview.assignments'), assignmentNames.length ? assignmentNames.join(', ') : this.t('reports.learningReview.noAssignmentsSelected')],
-          [this.t('reports.learningReview.maxMissing'), applied.maxMissing],
-          [this.t('reports.learningReview.minScore'), applied.minScore],
-          [this.t('reports.table.class'), applied.homeroom || this.t('reports.learningReview.allClasses')],
-          [this.t('reports.leadership.subaccounts'), this.options()?.subaccounts.find(subject => subject.id === applied.detailSubjectId)?.name || '—'],
-          [this.t('reports.learningReview.minRate'), applied.minCompletion],
-        ],
+        filters: this.appliedExportFilters(applied),
         columns: [
           { header: this.t(this.reportKey === 'grading-coverage' ? 'reports.learningReview.course' : 'reports.learningReview.student'), value: row => row.name },
           { header: 'SIS ID', value: row => row.sisUserId },
@@ -470,6 +493,29 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
       this.exporting.set(false);
     }
   }
+  private appliedExportFilters(applied: LearningReportQuery): Array<[string, string | number]> {
+    const courseNames = (this.options()?.courses ?? [])
+      .filter(course => applied.courseIds.includes(course.id)).map(course => course.name);
+    const subaccountNames = this.selectedSubaccountOptions(applied.subaccountIds)
+      .map(account => account.name);
+    const assignmentNames = this.assignments()
+      .filter(assignment => applied.assignmentIds.includes(assignment.id)).map(assignment => assignment.name);
+    return [
+      [this.t('reports.learningReview.month'), applied.month ?? this.t('reports.learningReview.allMonths')],
+      [this.t('reports.activityPeriod.week'), this.weekLabel(applied)],
+      [this.t('reports.learningReview.courses'), courseNames.length ? courseNames.join(', ') : this.t('reports.learningReview.allCoursesShort')],
+      [this.t('reports.leadership.subaccounts'), subaccountNames.length ? subaccountNames.join(', ') : this.t('reports.leadership.allSubaccounts')],
+      [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)],
+      [this.t('reports.learningReview.assignmentGroups'), applied.assignmentGroupNames.length ? applied.assignmentGroupNames.join(', ') : this.t('reports.learningReview.allGroupsShort')],
+      [this.t('reports.learningReview.assignments'), assignmentNames.length ? assignmentNames.join(', ') : this.t('reports.learningReview.noAssignmentsSelected')],
+      [this.t('reports.learningReview.maxMissing'), applied.maxMissing],
+      [this.t('reports.learningReview.minScore'), applied.minScore],
+      [this.t('reports.table.class'), applied.homeroom || this.t('reports.learningReview.allClasses')],
+      [this.t('reports.leadership.subaccounts'), this.options()?.subaccounts.find(subject => subject.id === applied.detailSubjectId)?.name || '—'],
+      [this.t('reports.learningReview.minRate'), applied.minCompletion],
+    ];
+  }
+
   private fetchPage(): void {
     if (!this.valid()) { this.result.set(null); this.loading.set(false); return; }
     const version = ++this.requestVersion;

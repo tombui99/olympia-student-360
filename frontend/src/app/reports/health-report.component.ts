@@ -1,3 +1,4 @@
+import { StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { ActivityPeriodSelection, activityPeriodExportFilters } from './activity-period';
 import { Component, HostListener, inject, Input, OnChanges, OnDestroy, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -296,6 +297,18 @@ export class HealthReportComponent implements OnChanges, OnDestroy {
         this.loading.set(false);
       },
     });
+  }
+
+  aiReportEvidence(): StandardAiEvidence | null {
+    if (this.loading() || this.loadFailed() || !this.totalCount()) return null;
+    const t = (key: string) => this.languageService.t(key);
+    return {
+      filters: [[t('reports.health.groupBy'), t(`reports.health.groupBy.${this.groupBy()}`)]],
+      charts: [summaryEvidence('health-summary', t('reports.aiReport.summary'), [
+        [t('reports.health.totalVisits'), this.totalVisits()],
+        [t('reports.health.resultRows'), this.totalCount()],
+      ])],
+    };
   }
 
   async exportExcel(): Promise<void> {

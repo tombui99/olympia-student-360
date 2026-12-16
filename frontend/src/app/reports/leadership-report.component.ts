@@ -1,3 +1,4 @@
+import { reportEvidence, StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { isAssessmentCategory, assessmentCategoryChoices } from './assessment-categories';
 import { Component, computed, inject, Input, OnChanges, OnDestroy, OnInit, signal, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -549,6 +550,34 @@ export class LeadershipReportComponent implements OnInit, OnChanges, OnDestroy {
     }
   }
 
+  aiReportEvidence(): StandardAiEvidence | null {
+    const data = this.data();
+    const applied = this.appliedQuery;
+    if (this.loading() || this.error() || !data?.aggregateAvailable || !data.totalCount || !applied) return null;
+    const t = (key: string) => this.t(`reports.leadership.${key}`);
+    const summary = data.summary;
+    const charts = [summaryEvidence('leadership-summary', this.t('reports.aiReport.summary'), [
+      [t('students'), summary.studentCount], [t('activities'), summary.activityCount],
+      [t('submitted'), summary.submitted], [t('missing'), summary.missing], [t('late'), summary.late],
+      [t('graded'), summary.graded], [`${t('averageScore')} (%)`, summary.averageScorePercent],
+      [`${t('completionRate')} (%)`, summary.completionRatePercent], [`${t('gradingRate')} (%)`, summary.gradingRatePercent],
+    ])];
+    for (const dimension of ['byGrade', 'byHomeroom', 'bySubaccount', 'byCourse', 'byAssessmentCategory', 'byMonth'] as const) {
+      charts.push(reportEvidence(dimension, t(dimension), data.breakdowns[dimension], row => row.label, [
+        [t('students'), row => row.studentCount], [t('submitted'), row => row.submitted], [t('missing'), row => row.missing],
+        [t('averageScore'), row => row.averageScorePercent, '%'], [t('completionRate'), row => row.completionRatePercent, '%'],
+        [t('gradingRate'), row => row.gradingRatePercent, '%'],
+      ]));
+    }
+    const final = data.finalCourseScores?.summary;
+    if (final?.scoreCount) {
+      charts.push(summaryEvidence('leadership-final-scores', t('finalScores.title'), [
+        [t('students'), final.studentCount], [`${t('averageScore')} (%)`, final.averageScorePercent],
+      ]));
+    }
+    return { filters: this.appliedExportFilters(applied), charts };
+  }
+
   async exportExcel(): Promise<void> {
     const applied = this.appliedQuery;
     if (!applied || this.exporting() || !this.data()?.totalCount) return;
@@ -560,20 +589,11 @@ export class LeadershipReportComponent implements OnInit, OnChanges, OnDestroy {
         return { items: result.rows, totalCount: result.totalCount,
           totalPages: Math.ceil(result.totalCount / result.pageSize) };
       });
-      const selectedAccounts = this.selectedSubaccountOptions(applied.subaccountIds)
-        .map(account => account.name);
       const title = this.t(this.titleKey());
       await this.excel.download({
         fileName: `${title}-${applied.academicYear}-${applied.term}-${applied.assessmentCategory}`,
         title, period: this.periodLabel,
-        filters: [
-          [this.t('reports.learningReview.month'), applied.month ?? this.t('reports.learningReview.allMonths')],
-          [this.t('reports.activityPeriod.week'), activityWeeks(applied.academicYear).find(week => week.value === applied.weekStart)?.label ?? this.t('reports.activityPeriod.allWeeks')],
-          [this.t('reports.leadership.subaccounts'), selectedAccounts.join(', ') || this.t('reports.leadership.allSubaccounts')],
-          [this.t('reports.leadership.grade'), applied.grade || this.t('reports.leadership.allGrades')],
-          [this.t('reports.leadership.homeroom'), applied.homeroom || this.t('reports.leadership.allHomerooms')],
-          [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)],
-        ],
+        filters: this.appliedExportFilters(applied),
         columns: [
           { header: this.t('reports.leadership.students'), value: row => row.name },
           { header: 'SIS ID', value: row => row.sisUserId, format: 'text' },
@@ -599,6 +619,19 @@ export class LeadershipReportComponent implements OnInit, OnChanges, OnDestroy {
     } finally {
       this.exporting.set(false);
     }
+  }
+
+  private appliedExportFilters(applied: LeadershipReportQuery): Array<[string, string | number]> {
+    const selectedAccounts = this.selectedSubaccountOptions(applied.subaccountIds)
+      .map(account => account.name);
+    return [
+      [this.t('reports.learningReview.month'), applied.month ?? this.t('reports.learningReview.allMonths')],
+      [this.t('reports.activityPeriod.week'), activityWeeks(applied.academicYear).find(week => week.value === applied.weekStart)?.label ?? this.t('reports.activityPeriod.allWeeks')],
+      [this.t('reports.leadership.subaccounts'), selectedAccounts.join(', ') || this.t('reports.leadership.allSubaccounts')],
+      [this.t('reports.leadership.grade'), applied.grade || this.t('reports.leadership.allGrades')],
+      [this.t('reports.leadership.homeroom'), applied.homeroom || this.t('reports.leadership.allHomerooms')],
+      [this.t('reports.leadership.assessmentCategory'), this.t('reports.leadership.category.' + applied.assessmentCategory)],
+    ];
   }
 
   private apiReportKey(): LeadershipReportKey {

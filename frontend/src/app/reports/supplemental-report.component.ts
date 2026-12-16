@@ -1,3 +1,4 @@
+import { StandardAiEvidence, summaryEvidence } from './ai-report-evidence';
 import { ActivityPeriodSelection, activityPeriodExportFilters } from './activity-period';
 import { NgClass } from '@angular/common';
 import { Component, computed, inject, Input, OnChanges, signal, SimpleChanges } from '@angular/core';
@@ -235,6 +236,16 @@ export class SupplementalReportComponent implements OnChanges {
         this.loading.set(false);
       },
     });
+  }
+
+  aiReportEvidence(): StandardAiEvidence | null {
+    if (this.loading() || this.loadFailed() || !this.totalCount()) return null;
+    const t = (key: string) => this.languageService.t(key);
+    return { charts: [summaryEvidence('supplemental-summary', t('reports.aiReport.summary'), [
+      [t('reports.supplemental.records'), this.totalCount()],
+      [t('reports.supplemental.students'), this.distinctStudents()],
+      [t('reports.supplemental.attention'), this.attentionCount()],
+    ])] };
   }
 
   async exportExcel(): Promise<void> {

@@ -1,0 +1,469 @@
+# Exact, public analytics labels in English and Vietnamese. Keep person and organisation records out.
+2-week cycle
+A
+A+
+A+ to D distribution by subject
+Academic term
+Academic year
+Action
+Active student projects
+Activities measured
+Activity counts
+Activity group
+Actual enrollment
+Admissions leads
+Age group
+Aggregation level
+All groups
+All terms
+All weeks
+Assessment group
+Assessment overview
+Assessment period
+Assignment groups
+Assignments (catalogue)
+Assignments graded
+Assignments submitted
+Average available points
+Average Canvas current_score
+Average Canvas final_score
+Average Canvas grades.current_score
+Average Canvas grades.final_score
+Average Canvas points_possible
+Average Canvas score percentage
+Average Canvas submission score percentage
+Average completed-work score
+Average current course result
+Average current result
+Average final course result
+Average final result
+Average learning result (/10)
+Average points achieved
+Average score (%)
+B
+Bar
+Base ERP
+BaseERP
+Behaviour analysis
+Behaviour record details
+Behaviour records
+Behaviours by grade
+Behaviours by student
+Benchmark
+Breakfast
+BTVN và hoạt động học tập
+Bus attendance imports
+Bus pick-ups and drop-offs
+Bus seatbelt violations
+Bus trips by route
+By assessment group
+By Canvas course
+By Canvas subject
+By grade
+By homeroom
+By month
+By week
+By year
+Bài nộp muộn
+Bài thiếu
+Bài tập (danh mục)
+Bài tập Canvas
+Bài tập còn thiếu
+Bài tập đã chấm
+Bài tập đã nộp
+Báo cáo chuẩn
+Bản ghi hành vi
+Bản ghi hành vi cần lưu ý
+Bản ghi khen thưởng
+Bản ghi trong kỳ
+Bộ lọc suất ăn
+C
+C+D share
+Campus
+Canvas
+Canvas assignments
+Canvas average
+Canvas course
+Canvas course section
+Canvas courses
+Canvas current course score (%)
+Canvas final course scores
+Canvas LMS
+Canvas subject
+Canvas submissions with submitted_at
+Card
+Chi tiết bản ghi hành vi
+Chi tiết lượt vào phòng y tế
+Chi tiết số lượng
+Chu kỳ 1 tháng
+Chu kỳ 2 tuần
+Chu kỳ đo lường
+Chuyên cần học tập
+Chuyến xe theo tuyến
+Chưa có điểm
+Chưa nộp
+Chương trình học
+Chỉ số
+Chỉ trang hiện tại
+Chứng chỉ quốc tế (IELTS, CEP...)
+Class
+Classes needing support
+Cohort
+Commendation records
+Common injuries and diagnoses
+Completion rate
+Concerning behaviour records
+Concerning behaviours
+Count
+Course
+Course grades
+Courses
+Courses (catalogue)
+Current Canvas course score by subject
+Current page only
+Curriculum
+Các chấn thương và chẩn đoán thường gặp
+Các loại hành vi xảy ra nhiều nhất
+Cách xác định Đỏ–Vàng–Xanh
+Còn thiếu
+Cơ sở
+Cả năm học
+Cấp học
+Cấp độ tổng hợp
+Cần hỗ trợ
+Cần theo dõi
+Cột
+D
+Daily attendance rate
+Data warehouse (derived)
+Deposit conversion rate
+Drop-off
+Drop-offs
+dòng phù hợp
+Dữ liệu nhập dự án học sinh
+Dữ liệu nhập hành vi học sinh
+Dữ liệu nhập khám sức khỏe
+Dữ liệu nhập tâm lý học sinh
+Dữ liệu nhập điểm danh xe bus
+Dự án học sinh
+Dự án học sinh đang thực hiện
+Employment sector
+English results
+Excused
+Flagged rate
+Full year
+Giai đoạn báo cáo
+Giải thưởng học sinh & giáo viên
+GPA group
+Grade
+Graded
+Graded assignment results by subject
+Grading coverage
+GV tuân thủ (2A / 2B / 2C / 3A)
+Health office visits
+Health visit imports
+High-risk mental health records
+Homeroom
+Homework achievement
+Homework achievement by class
+Homework and learning activities
+Homework and learning activity completion
+Homework completion (BTVN)
+How Red–Amber–Green is determined
+Hoàn thành BTVN
+Hoàn thành BTVN và hoạt động học tập
+Hoàn thành nhiệm vụ đã chọn
+Hành vi cần lưu ý
+Hành vi theo học sinh
+Hành vi theo khối
+Hành vi tích cực
+Hệ số 1
+Hệ số 2
+Hệ số 3
+Học kỳ
+Học kỳ 1
+Học kỳ 2
+Học sinh
+Học sinh có kết quả nổi bật
+Học sinh cần hỗ trợ
+Học sinh cần theo dõi kết quả
+Học sinh không đặt ăn
+Học sinh theo ngày
+Học sinh theo tháng
+Học sinh theo tuần
+Học sinh vào phòng y tế nhiều nhất
+Học sinh đặt ăn nhưng không lấy phiếu
+Học sinh đặt ăn nhưng không ăn
+Hồ sơ tâm lý có rủi ro cao
+Hồ sơ tâm lý học sinh
+Indicator
+International certificates (IELTS, CEP...)
+Kho dữ liệu (chỉ số tổng hợp)
+Khu vực làm việc
+Khác / chưa phân loại
+Khóa học
+Khóa học Canvas
+Khối
+Khối lớp từ SIS
+Kết quả
+Kết quả bài tập
+Kết quả bài tập đã chấm theo môn
+Kết quả hiện tại trung bình
+Kết quả học sinh–khóa học có điểm
+Kết quả học tập cuối kỳ (điểm TB)
+Kết quả học tập TB (/10)
+Kết quả học tập theo môn và khối
+Kết quả môn Tiếng Anh
+Kết quả tổng kết trung bình
+Late
+Late afternoon bus check-ins
+Late bus check-ins
+Late morning bus check-ins
+Late submissions
+Lead tuyển sinh
+Learning diligence
+Learning overview
+Learning result distribution
+Learning results by subject and grade
+Leave requests
+Line
+Low-score threshold
+Lunch
+Lượt hoạt động học tập
+Lượt khám tại phòng y tế
+Lượt không thắt dây an toàn trên xe bus
+Lượt không đặt ăn
+Lượt ra vào của từng học sinh
+Lượt trả
+Lượt trả chiều không đúng giờ
+Lượt đi xe bus không đúng giờ
+Lượt đón
+Lượt đón sáng không đúng giờ
+Lượt đón và trả học sinh
+Lượt đặt ăn không lấy phiếu
+Lượt đặt ăn không ăn
+Lớp
+Lớp chủ nhiệm
+Lớp chủ nhiệm từ SIS
+Lớp học cần hỗ trợ
+Lớp môn học Canvas
+Matching activities
+matching rows
+Maximum missing activities
+Meal filter
+Meal orders without a collected ticket
+Meals marked not ordered
+Measurement cycle
+Medical-room visit details
+Mental health records
+Minimum average score (%)
+Minimum completion or grading rate (%)
+Missing
+Missing activity rate
+Missing assignment frequency
+Missing assignments
+Month
+Month of Canvas due date
+Monthly cycle
+Most frequent behaviour types
+Môn học
+Môn học (danh mục)
+Môn học Canvas
+Mục tiêu
+Mức rủi ro
+Need follow-up
+Need support
+Nghề nghiệp
+Ngưỡng điểm thấp
+Nhóm
+Nhóm bài kiểm tra
+Nhóm bài tập
+Nhóm GPA
+Nhóm hoạt động
+Nhóm tuổi
+Nhập học chính thức
+No score yet
+Not submitted
+Number of assignments
+Number of courses
+Number of grade records
+Number of parents/guardians
+Năm học
+Nộp muộn
+Nộp đúng hạn
+Occupation
+On-time submission rate
+Ordered meals not eaten
+Ordered meals without a ticket
+Other / unclassified
+Parents & guardians
+Phân bố kết quả học tập
+Phân bố điểm theo khối của một môn
+Phân bố điểm theo lớp chủ nhiệm
+Phân tán
+Phân tích hành vi học sinh
+Phổ điểm A+ đến D theo môn
+Phụ huynh & người giám hộ
+Pick-up
+Pick-ups
+Pie / donut
+Positive and concerning balance
+Positive behaviours
+Processing status
+Quan hệ
+Rate / change (%)
+Reading & writing project progress
+Recommended follow-up
+Records in period
+Relationship
+Report rows
+Report summary
+Reporting period
+Result
+Risk level
+Scatter
+School level
+Score (%)
+Score bands by grade for one subject
+Score bands by homeroom
+Scored course results
+Selected task completion
+Semester
+Semester 1
+Semester 2
+Signals
+SIS
+SIS grade level
+SIS homeroom
+Snack
+Standard report
+Status
+Student
+Student & teacher awards
+Student activity records
+Student behaviour imports
+Student by day
+Student by month
+Student by week
+Student mental health imports
+Student project imports
+Student projects
+Students
+Students needing support
+Students to show
+Students visiting most often
+Students whose results need attention
+Students with strong results
+Students without a meal order
+Subject
+Subject average
+Subject results by Canvas class label
+Submission status
+Submitted
+Submitted assignments graded
+Submitted late
+Submitted on time
+Summary
+Support progress
+Sắp xếp theo thời gian
+Số bài thiếu tối đa
+Số chuyến
+Số dòng báo cáo
+Số hoạt động thỏa điều kiện
+Số hoạt động được đo lường
+Số học sinh hiển thị
+Số lượng
+Table
+table
+Teacher compliance (2A / 2B / 2C / 3A)
+Teacher grading coverage
+Term learning results (avg score)
+Thao tác
+Theo dõi đề xuất
+Theo khóa học Canvas
+Theo khối
+Theo lớp
+Theo môn học Canvas
+Theo nhóm kiểm tra
+Theo năm
+Theo tháng
+Theo tuần
+Tháng
+Tháng của hạn nộp Canvas
+Time grouping
+Tiến độ dự án Đọc viết
+Tiến độ hỗ trợ
+Top Coffee Shop purchases
+Top học sinh biến động điểm lớn
+TOP mua đồ tại Coffee Shop
+Top students with large score movement
+Total available points
+Total items purchased
+Total medical-room visits
+Trips
+Tròn / vành khuyên
+Trạng thái
+Trạng thái xử lý
+Trả học sinh
+Tuần (Thứ Hai–Chủ Nhật)
+Tuần bắt đầu
+Tình trạng nộp bài
+Tín hiệu
+Tất cả nhóm
+Tất cả tuần
+Tần suất thiếu bài tập
+Tổng hợp kết quả bài tập theo lớp
+Tổng lượt vào phòng y tế
+Tổng quan
+Tổng quan học tập
+Tổng quan đánh giá
+Tổng số lượng món mua
+Tổng điểm tối đa
+Tỷ lệ / thay đổi (%)
+Tỷ lệ C+D
+Tỷ lệ chấm bài của giáo viên
+Tỷ lệ cảnh báo
+Tỷ lệ giáo viên đã chấm bài
+Tỷ lệ hoàn thành
+Tỷ lệ hoàn thành hoặc chấm tối thiểu (%)
+Tỷ lệ hoạt động còn thiếu
+Tỷ lệ hành vi tích cực và cần lưu ý
+Tỷ lệ nộp bài đúng hạn
+Tỷ lệ điểm Canvas trung bình
+Tỷ lệ điểm danh hằng ngày
+Tỷ lệ đã chấm
+Tỷ lệ đặt cọc
+Visits by each student
+Warehouse
+Week (Monday–Sunday)
+Week starting
+Weight 1
+Weight 2
+Weight 3
+With scores
+Ăn nhẹ
+Ăn sáng
+Ăn trưa
+Điểm (%)
+Điểm bài hoàn thành trung bình
+Điểm cuối khóa học Canvas
+Điểm hiện tại Canvas theo môn
+Điểm hiện tại khóa học Canvas (%)
+Điểm môn hiện tại trung bình
+Điểm môn học
+Điểm TB Canvas
+Điểm theo tên lớp môn học Canvas
+Điểm trung bình (%)
+Điểm trung bình môn
+Điểm trung bình tối thiểu (%)
+Điểm tối đa trung bình
+Điểm tổng kết môn trung bình
+Điểm đạt được trung bình
+Đã chấm
+Đã có điểm
+Đã nộp
+Đón học sinh
+Đơn xin nghỉ
+Đường
+Được miễn
+Đợt đánh giá
