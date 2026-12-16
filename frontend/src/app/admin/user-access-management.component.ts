@@ -94,20 +94,23 @@ import { emptySubjectOrganization } from './subject-organization';
 
             <fieldset class="mt-6">
               <legend class="font-semibold text-[#32124f]">{{ language.t('access.dataTypes') }}</legend>
-              <div class="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              @for (scope of dataScopes(); track scope) {
-                <button type="button" class="relative min-h-28 rounded-xl border p-4 text-left transition"
-                  [class.border-[#5b35f2]]="hasScope(scope)" [class.bg-[#f0f1ff]]="hasScope(scope)"
-                  [class.ring-2]="hasScope(scope)" [class.ring-[#5b35f2]/15]="hasScope(scope)"
-                  [class.border-[#ddd7e3]]="!hasScope(scope)" (click)="toggleScope(scope)">
-                  <span class="absolute right-4 top-4 grid h-5 w-5 place-items-center rounded-md border text-xs font-bold"
-                    [class.border-[#5b35f2]]="hasScope(scope)" [class.bg-[#5b35f2]]="hasScope(scope)"
-                    [class.text-white]="hasScope(scope)">{{ hasScope(scope) ? '✓' : '' }}</span>
-                  <span class="block pr-8 text-xs font-bold uppercase tracking-[0.13em] text-[#8a7fa2]">{{ scope }}</span>
-                  <strong class="mt-2 block text-base text-[#23172e]">{{ language.t('access.scope.' + scope + '.title') }}</strong>
-                  <span class="mt-1 block text-xs leading-5 text-[#6f6877]">{{ language.t('access.scope.' + scope + '.description') }}</span>
-                </button>
-              }
+              <div class="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-2">
+                @for (scope of dataScopes(); track scope) {
+                  <button type="button"
+                    class="flex min-h-11 items-start justify-between gap-2 rounded-lg border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#5b35f2]"
+                    [class.border-[#5b35f2]]="hasScope(scope)" [class.bg-[#f0f1ff]]="hasScope(scope)"
+                    [class.ring-1]="hasScope(scope)" [class.ring-[#5b35f2]/15]="hasScope(scope)"
+                    [class.border-[#ddd7e3]]="!hasScope(scope)"
+                    [attr.aria-pressed]="hasScope(scope)" (click)="toggleScope(scope)">
+                    <span class="min-w-0">
+                      <strong class="block text-sm leading-5 text-[#23172e]">{{ language.t('access.scope.' + scope + '.title') }}</strong>
+                      <span class="mt-0.5 block text-xs leading-4 text-[#6f6877]">{{ language.t('access.scope.' + scope + '.description') }}</span>
+                    </span>
+                    <span aria-hidden="true" class="mt-0.5 grid size-4 shrink-0 place-items-center rounded border text-xs font-bold leading-none"
+                      [class.border-[#5b35f2]]="hasScope(scope)" [class.bg-[#5b35f2]]="hasScope(scope)"
+                      [class.text-white]="hasScope(scope)">{{ hasScope(scope) ? '✓' : '' }}</span>
+                  </button>
+                }
               </div>
             </fieldset>
 
