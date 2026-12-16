@@ -113,7 +113,7 @@ export const routes: Routes = [
       {
         path: 'behaviours',
         loadComponent: () => import('./module-records/module-records.component').then((m) => m.ModuleRecordsComponent),
-        data: { moduleId: 'student-behaviours', access: 'academic' },
+        data: { moduleId: 'student-behaviours', access: 'behaviour' },
         canActivate: [scopeGuard],
       },
       {
@@ -137,7 +137,7 @@ export const routes: Routes = [
       {
         path: 'mental-health',
         loadComponent: () => import('./module-records/module-records.component').then((m) => m.ModuleRecordsComponent),
-        data: { moduleId: 'student-mental-health', access: 'health' },
+        data: { moduleId: 'student-mental-health', access: 'mentalHealth' },
         canActivate: [scopeGuard],
       },
       {

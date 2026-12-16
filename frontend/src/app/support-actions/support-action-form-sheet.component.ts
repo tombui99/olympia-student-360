@@ -240,8 +240,9 @@ export class SupportActionFormSheetComponent implements OnInit, OnDestroy {
 
   availableCategories(): SupportCategory[] {
     const categories: SupportCategory[] = [];
-    if (this.auth.canAccess('academic')) categories.push('Learning', 'Behaviour');
-    if (this.auth.canAccess('health')) categories.push('MentalHealth');
+    if (this.auth.canAccess('academic')) categories.push('Learning');
+    if (this.auth.canAccess('behaviour')) categories.push('Behaviour');
+    if (this.auth.canAccess('mentalHealth')) categories.push('MentalHealth');
     return categories;
   }
 

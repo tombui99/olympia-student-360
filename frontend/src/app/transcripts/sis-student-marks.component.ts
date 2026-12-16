@@ -82,6 +82,38 @@ const order = (values: string[], value: string) => values.includes(value) ? valu
             }
           </div>
           @if (activeYear(); as year) {
+            @if (matrix()) {
+              <div class="mt-4 overflow-x-auto">
+                <table class="w-full border-collapse text-left text-sm">
+                  <thead class="bg-[#f6f0f9] text-[#32124f]">
+                    <tr>
+                      <th scope="col" class="px-3 py-2">{{ t('sis.subject') }}</th>
+                      @for (period of year.periods; track $index) {
+                        <th scope="col" class="min-w-32 px-3 py-2">{{ periodName(period) }}</th>
+                      }
+                    </tr>
+                  </thead>
+                  <tbody class="divide-y divide-[#ebe2f1]">
+                    @for (subject of matrixSubjects(); track subject.id) {
+                      <tr>
+                        <th scope="row" class="px-3 py-2 align-top font-semibold">{{ subject.name }}</th>
+                        @for (marks of subject.cells; track $index) {
+                          <td class="px-3 py-2 align-top">
+                            @for (mark of marks; track $index) {
+                              <div class="mb-2 last:mb-0">
+                                <span class="block text-xs text-[#65596d]">{{ mark.gradeItem }}</span>
+                                <span class="font-semibold tabular-nums">{{ mark.score ?? mark.letter ?? '—' }}@if (mark.score !== null && mark.maxScore !== null) { / {{ mark.maxScore }} }</span>
+                                @if (mark.comment) { <div class="whitespace-pre-wrap text-xs text-[#65596d]">{{ mark.comment }}</div> }
+                              </div>
+                            } @empty { — }
+                          </td>
+                        }
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            } @else {
             <p class="mt-5 rounded-md bg-[#faf7fc] px-4 py-3 text-sm leading-6 text-[#65596d]">{{ t('sis.rowsHelp') }}</p>
             @for (period of year.periods; track period.semester + ':' + period.stage) {
               <section class="mt-6 overflow-hidden rounded-lg border border-[#ebe2f1]">
@@ -127,6 +159,7 @@ const order = (values: string[], value: string) => values.includes(value) ? valu
                 </div>
               </section>
             }
+            }
           } @else {
             <p role="status" class="mt-6 rounded-md bg-[#faf7fc] p-4 text-sm text-[#65596d]">{{ t('sis.emptyMarks') }}</p>
           }
@@ -142,6 +175,7 @@ export class SisStudentMarksComponent {
   private readonly attempt = signal(0);
   readonly studentId = input.required<string | number>();
   readonly showStudent = input(false);
+  readonly matrix = input(false);
   readonly selectedYear = linkedSignal({ source: this.studentId, computation: (): string | null => null });
 
   readonly view = toSignal(combineLatest([toObservable(this.studentId), toObservable(this.attempt)]).pipe(
@@ -192,6 +226,15 @@ export class SisStudentMarksComponent {
 
   readonly activeYear = computed(() =>
     this.years().find(year => year.key === this.selectedYear()) ?? this.years()[0]);
+
+  readonly matrixSubjects = computed(() => {
+    const periods = this.activeYear()?.periods ?? [];
+    const subjects = new Map(periods.flatMap(period =>
+      period.subjects.map(subject => [subject.id, subject.name] as const)));
+    return [...subjects].map(([id, name]) => ({
+      id, name, cells: periods.map(period => period.subjects.find(subject => subject.id === id)?.marks ?? []),
+    })).sort((a, b) => a.name.localeCompare(b.name, this.language.language()));
+  });
 
   t(key: string): string { return this.language.t(key); }
 

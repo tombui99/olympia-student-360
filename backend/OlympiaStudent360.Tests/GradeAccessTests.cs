@@ -29,6 +29,30 @@ public sealed partial class MySqlResilienceTests
             TeacherSchoolLevels.IncludesGrade(level, grade)));
     }
 
+    [Fact]
+    public void SeparateDataGrantsDoNotInheritCapabilitiesFromThePopulation()
+    {
+        var scopes = new HashSet<string>
+        {
+            TeacherAccessScopes.DataTypes, TeacherAccessScopes.Grade, TeacherAccessScopes.MentalHealth
+        };
+        var access = new UserAccessSnapshot("teacher", "Teacher", scopes, [], []) { GradeLevels = ["4"] };
+
+        Assert.True(access.CanAccessMentalHealth);
+        Assert.True(access.CanAccessModule("student-mental-health"));
+        Assert.False(access.CanAccessHealth);
+        Assert.False(access.CanAccessModule("student-health-visits"));
+        Assert.False(access.CanAccessAcademic);
+        Assert.False(access.CanAccessBehaviour);
+        Assert.True(access.CanAccessStudent("4A", "4", null));
+        Assert.False(access.CanAccessStudent("5A", "5", null));
+        Assert.Null(UserAccessService.ValidateRequestedScopes(scopes));
+        Assert.NotNull(UserAccessService.ValidateRequestedScopes([.. scopes, TeacherAccessScopes.Class]));
+        Assert.NotNull(UserAccessService.ValidateRequestedScopes([TeacherAccessScopes.DataTypes, TeacherAccessScopes.Grade]));
+        Assert.True(GradeAccess("4").CanAccessAcademic);
+        Assert.True(GradeAccess("4").CanAccessBehaviour);
+    }
+
     private static UserAccessSnapshot GradeAccess(params string[] grades) =>
         new("grade-teacher", "Teacher", new HashSet<string> { TeacherAccessScopes.Grade }, [], [])
         { GradeLevels = grades };

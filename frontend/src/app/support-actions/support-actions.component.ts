@@ -1,7 +1,7 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { AuthenticationService } from '../core/auth/auth.service';
 import { LanguageService } from '../core/language/language.service';
 import { ToastService } from '../core/toast/toast.service';
@@ -102,6 +102,10 @@ import {
                 <div>
                   <p class="text-xs font-semibold uppercase tracking-[0.1em] text-[#8a8190]">{{ formatDate(action.actionDate) }}</p>
                   <a class="mt-2 block font-semibold text-[#32124f] hover:underline" [routerLink]="['/students', action.studentId]" [queryParams]="{ section: 'support' }">{{ action.studentName }}</a>
+                  @if (action.category === 'Learning') {
+                    <a class="text-xs font-semibold text-[#6d3a91] hover:underline" [routerLink]="['/students', action.studentId]"
+                      [queryParams]="{ section: 'learning', academicYear: action.academicYear }">{{ t('support.viewLearning') }}</a>
+                  }
                   <p class="mt-0.5 text-xs text-[#7c7284]">{{ action.sisUserId }} · {{ t('support.grade') }} {{ action.gradeLevel || '—' }} · {{ action.homeroom || '—' }}</p>
                   <span class="mt-3 inline-flex rounded-full px-3 py-1.5 text-sm font-semibold" [ngClass]="categoryClass(action.category)">{{ categoryLabel(action.category) }}</span>
                 </div>
@@ -180,12 +184,21 @@ export class SupportActionsComponent implements OnInit {
   academicYear = '';
   private page = 1;
 
-  ngOnInit(): void { this.load(); }
+  private readonly route = inject(ActivatedRoute);
+
+  ngOnInit(): void {
+    const params = this.route.snapshot.queryParamMap;
+    const category = this.availableCategories().find(value => value === params.get('category'));
+    this.category = category ?? '';
+    this.academicYear = params.get('academicYear') ?? '';
+    this.load();
+  }
 
   availableCategories(): SupportCategory[] {
     const result: SupportCategory[] = [];
-    if (this.auth.canAccess('academic')) result.push('Learning', 'Behaviour');
-    if (this.auth.canAccess('health')) result.push('MentalHealth');
+    if (this.auth.canAccess('academic')) result.push('Learning');
+    if (this.auth.canAccess('behaviour')) result.push('Behaviour');
+    if (this.auth.canAccess('mentalHealth')) result.push('MentalHealth');
     return result;
   }
 

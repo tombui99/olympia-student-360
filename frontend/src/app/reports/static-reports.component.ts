@@ -1,3 +1,5 @@
+import { SchoolIndicator, SchoolIndicatorReportComponent } from './school-indicator-report.component';
+import { SisTranscriptSummaryComponent } from '../transcripts/sis-transcript-summary.component';
 import { NgClass, NgTemplateOutlet } from '@angular/common';
 import { Component, computed, HostListener, inject, OnDestroy, OnInit, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -41,11 +43,13 @@ type StaticReportId =
   | 'learning-diligence'
   | 'school-learning-engagement'
   | 'school-assessment-results'
+  | 'school-primary-results'
   | ScoreReportMenuKey
   | 'support-classes'
   | LearningReportKey
   | 'support-students'
   | 'behaviour-analysis'
+  | SchoolIndicator
   | 'mental-wellbeing'
   | 'health-diagnoses'
   | 'health-frequent-students'
@@ -124,7 +128,7 @@ interface ClassDrilldownPage {
 
 @Component({
   selector: 'app-static-reports',
-  imports: [FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, BusReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent, AiReportSheetComponent],
+  imports: [SchoolIndicatorReportComponent, SisTranscriptSummaryComponent, FormsModule, NgClass, NgTemplateOutlet, RouterLink, SupplementalReportComponent, HealthReportComponent, BehaviourReportComponent, LearningReviewReportComponent, LeadershipReportComponent, ScoreReportComponent, ErpMealReportComponent, BusReportComponent, ReportExportButtonComponent, ActivityPeriodFilterComponent, AiReportSheetComponent],
   template: `
     <section class="print-region space-y-6">
       <div class="flex flex-wrap items-start justify-between gap-4">
@@ -298,6 +302,7 @@ interface ClassDrilldownPage {
         </aside>
 
         <main class="min-w-0 space-y-4">
+          @if (activeReport() !== 'school-primary-results') {
           <section class="no-print rounded-xl border border-[#e7e0eb] bg-white p-4 shadow-[0_12px_35px_rgba(50,18,79,0.07)]">
             <div class="flex flex-wrap items-end gap-3">
               <label class="grid min-w-[180px] flex-1 gap-1.5 sm:flex-none">
@@ -350,6 +355,7 @@ interface ClassDrilldownPage {
               <p class="mt-3 text-xs leading-5 text-[#817589]">{{ languageService.t('reports.activityPeriod.currentScoreOnly') }}</p>
             }
           </section>
+          }
 
           @if (activeReportAwaitingData()) {
             <section class="rounded-xl border border-red-200 bg-red-50 px-5 py-4" role="status">
@@ -390,6 +396,7 @@ interface ClassDrilldownPage {
               @case ('homework-achievement') { <app-learning-review-report #aiReportSource reportKey="homework-achievement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('reading-completion') { <app-learning-review-report #aiReportSource reportKey="reading-completion" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('grading-coverage') { <app-learning-review-report #aiReportSource reportKey="grading-coverage" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('class-assessment') { <app-learning-review-report #aiReportSource reportKey="class-assessment" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('school-learning-engagement') { <app-leadership-report #aiReportSource reportKey="school-learning-engagement" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('school-assessment-results') { <app-leadership-report #aiReportSource reportKey="school-assessment-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('school-subject-grade-average') { <app-score-report #aiReportSource reportKey="school-subject-grade-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
@@ -398,6 +405,7 @@ interface ClassDrilldownPage {
               @case ('subject-band-by-class') { <app-score-report #aiReportSource reportKey="subject-band-by-class" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('school-score-histogram') { <app-score-report #aiReportSource reportKey="school-score-histogram" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('subject-assessment-average') { <app-score-report #aiReportSource reportKey="subject-assessment-average" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
+              @case ('school-primary-results') { <app-sis-transcript-summary [includeWarnings]="true" /> }
               @case ('school-current-course-score') { <app-score-report #aiReportSource reportKey="school-current-course-score" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('subject-class-results') { <app-score-report #aiReportSource reportKey="subject-class-results" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
               @case ('school-top-students') { <app-score-report #aiReportSource reportKey="school-top-students" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" /> }
@@ -407,6 +415,18 @@ interface ClassDrilldownPage {
               }
               @case ('behaviour-analysis') {
                 <app-behaviour-report #aiReportSource [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
+              }
+              @case ('discipline-monthly') {
+                <app-school-indicator-report report="discipline-monthly" [academicYear]="selectedYear" [term]="selectedTerm" [activity]="activityPeriod" [periodLabel]="periodLabel()" />
+              }
+              @case ('safety-by-grade') {
+                <app-school-indicator-report report="safety-by-grade" [academicYear]="selectedYear" [term]="selectedTerm" [activity]="activityPeriod" [periodLabel]="periodLabel()" />
+              }
+              @case ('injury-by-class') {
+                <app-school-indicator-report report="injury-by-class" [academicYear]="selectedYear" [term]="selectedTerm" [activity]="activityPeriod" [periodLabel]="periodLabel()" />
+              }
+              @case ('mental-goals') {
+                <app-school-indicator-report report="mental-goals" [academicYear]="selectedYear" [term]="selectedTerm" [activity]="activityPeriod" [periodLabel]="periodLabel()" />
               }
               @case ('health-diagnoses') {
                 <app-health-report #aiReportSource report="diagnoses" [academicYear]="selectedYear" [term]="selectedTerm" [periodLabel]="periodLabel()" [activityPeriod]="activityPeriod" />
@@ -658,6 +678,11 @@ interface ClassDrilldownPage {
     <ng-template #supportStudents>
       <section class="relative overflow-hidden rounded-xl border border-[#e7e0eb] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.07)]" [attr.aria-busy]="studentsLoading()">
         <ng-container *ngTemplateOutlet="reportHeader; context: { titleKey: 'reports.students.title', descriptionKey: 'reports.students.longDescription' }"></ng-container>
+        <div class="border-b border-[#eee8f1] px-5 py-4">
+          <p class="mb-2 text-sm text-[#625969]">{{ languageService.t('reports.students.manualLearningHint') }}</p>
+          <a class="font-semibold text-[#6d3a91] underline" routerLink="/support-journey"
+            [queryParams]="{ category: 'Learning', academicYear: selectedYear }">{{ languageService.t('reports.students.manualLearningLink') }}</a>
+        </div>
         <div class="no-print border-b border-[#eee8f1] px-5 py-4 sm:px-6">
           <label class="relative block max-w-md">
             <span class="sr-only">{{ languageService.t('reports.search') }}</span>
@@ -963,6 +988,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
       id: 'school-leadership', titleKey: 'reports.group.schoolLeadership', shortLabel: 'BGH', items: [
         { id: 'school-subject-grade-average', titleKey: 'reports.score.subjectGradeAverage.title', descriptionKey: 'reports.score.subjectGradeAverage.menu' },
         { id: 'school-score-histogram', titleKey: 'reports.score.histogram.title', descriptionKey: 'reports.score.histogram.menu' },
+        { id: 'school-primary-results', titleKey: 'sis.summaryTitle', descriptionKey: 'sis.summaryDescription' },
         { id: 'school-current-course-score', titleKey: 'reports.score.currentCourseScore.title', descriptionKey: 'reports.score.currentCourseScore.menu' },
         { id: 'school-top-students', titleKey: 'reports.score.topStudents.title', descriptionKey: 'reports.score.topStudents.menu' },
         { id: 'school-bottom-students', titleKey: 'reports.score.bottomStudents.title', descriptionKey: 'reports.score.bottomStudents.menu' },
@@ -982,6 +1008,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
     {
       id: 'learning', titleKey: 'reports.group.learning', shortLabel: 'HT', items: [
         { id: 'learning-diligence', titleKey: 'reports.learning.title', descriptionKey: 'reports.learning.description' },
+        { id: 'class-assessment', titleKey: 'reports.learningReview.class-assessment.title', descriptionKey: 'reports.learningReview.class-assessment.description' },
         { id: 'support-classes', titleKey: 'reports.classes.title', descriptionKey: 'reports.classes.description' },
         { id: 'missing-frequency', titleKey: 'reports.learningReview.missing-frequency.title', descriptionKey: 'reports.learningReview.missing-frequency.menu' },
         { id: 'homework-achievement', titleKey: 'reports.learningReview.homework-achievement.title', descriptionKey: 'reports.learningReview.homework-achievement.menu' },
@@ -996,6 +1023,8 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
     },
     {
       id: 'behaviour', titleKey: 'reports.group.behaviour', shortLabel: 'NN', items: [
+        { id: 'discipline-monthly', titleKey: 'reports.indicator.discipline-monthly.title', descriptionKey: 'reports.indicator.discipline-monthly.method' },
+        { id: 'safety-by-grade', titleKey: 'reports.indicator.safety-by-grade.title', descriptionKey: 'reports.indicator.safety-by-grade.method' },
         {
           id: 'behaviour-analysis',
           titleKey: 'reports.behaviour.title',
@@ -1004,7 +1033,8 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
       ],
     },
     {
-      id: 'mental', titleKey: 'reports.group.mental', shortLabel: 'TL', awaitingData: true, items: [
+      id: 'mental', titleKey: 'reports.group.mental', shortLabel: 'TL', items: [
+        { id: 'mental-goals', titleKey: 'reports.indicator.mental-goals.title', descriptionKey: 'reports.indicator.mental-goals.method' },
         this.supplementalMenuItem('mental-wellbeing', 'mentalWellbeing', {
           moduleId: 'student-mental-health', dimension: 'field', dimensionField: 'risk_level',
           primaryField: 'concern_type', secondaryField: 'risk_level', dateField: 'record_date', attentionMode: 'mental-health',
@@ -1013,6 +1043,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
     },
     {
       id: 'health', titleKey: 'reports.group.health', shortLabel: 'YT', items: [
+        { id: 'injury-by-class', titleKey: 'reports.indicator.injury-by-class.title', descriptionKey: 'reports.indicator.injury-by-class.method' },
         { id: 'health-diagnoses', titleKey: 'reports.health.diagnoses.title', descriptionKey: 'reports.health.diagnoses.menuDescription' },
         { id: 'health-frequent-students', titleKey: 'reports.health.frequent-students.title', descriptionKey: 'reports.health.frequent-students.menuDescription' },
         { id: 'health-student-visits', titleKey: 'reports.health.student-visits.title', descriptionKey: 'reports.health.student-visits.menuDescription' },
@@ -1051,7 +1082,10 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
   ];
 
   readonly visibleReportGroups = computed(() => this.reportGroups.filter((group) => {
-    if (group.id === 'mental' || group.id === 'health') return this.authService.canAccess('health');
+    if (group.id === 'mental') return this.authService.canAccess('mentalHealth');
+    if (group.id === 'health') return this.authService.canAccess('health');
+    if (group.id === 'behaviour') return this.authService.canAccess('behaviour');
+    if (group.id === 'support') return this.authService.canAccess('atRisk');
     if (group.id === 'bus') return this.authService.canAccess('bus');
     if (group.id === 'meals') return this.authService.canAccess('meals');
     return this.authService.canAccess('academic');
@@ -1544,7 +1578,7 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
 
   supportsActivityPeriod(): boolean {
     const report = this.activeReport();
-    return report !== 'support-classes' && report !== 'school-current-course-score';
+    return report !== 'support-classes' && report !== 'school-current-course-score' && report !== 'school-primary-results';
   }
 
   activityPeriodHintKey(): string {

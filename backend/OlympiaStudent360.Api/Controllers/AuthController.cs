@@ -198,6 +198,8 @@ public class AuthController : ControllerBase
         SchoolLevels = access.SchoolLevels.ToList(),
         GradeLevels = access.GradeLevels.ToList(),
         CanAccessHealth = access.CanAccessHealth,
+        CanAccessBehaviour = access.CanAccessBehaviour,
+        CanAccessMentalHealth = access.CanAccessMentalHealth,
         CanAccessBus = access.CanAccessBus,
         CanAccessMeals = access.CanAccessMeals,
         CanAccessAcademic = access.CanAccessAcademic,

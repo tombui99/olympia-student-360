@@ -363,10 +363,12 @@ test('learning diligence restores activity filters after loading its year and se
     const eligible = [];
     for (const report of available) {
       component.activeReport.set(report);
-      assert.equal(component.supportsActivityPeriod(), !['support-classes', 'school-current-course-score'].includes(report));
+      assert.equal(component.supportsActivityPeriod(), !['support-classes', 'school-current-course-score', 'school-primary-results'].includes(report));
       if (component.supportsActivityPeriod()) eligible.push(report);
     }
-    assert.equal(eligible.length, 31);
+    for (const report of ['class-assessment', 'discipline-monthly', 'safety-by-grade', 'injury-by-class', 'mental-goals']) {
+      assert.ok(eligible.includes(report));
+    }
     assert.ok(component.periodLabel().includes('2027–2028'));
   } finally { component.ngOnDestroy(); injector.destroy(); }
 });

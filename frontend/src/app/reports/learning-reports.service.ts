@@ -6,7 +6,7 @@ import { AssessmentCategory } from './assessment-categories';
 
 export type LearningReportKey =
   | 'missing-frequency' | 'homework-achievement' | 'reading-completion'
-  | 'grading-coverage';
+  | 'grading-coverage' | 'class-assessment';
 
 export interface LearningReportQuery {
   reportKey: LearningReportKey;
@@ -30,7 +30,7 @@ export interface LearningReportQuery {
   homeroom?: string | null;
 }
 
-export interface LearningCourseOption { id: number; name: string; }
+export interface LearningCourseOption { id: number; name: string; accountIds: number[]; groups: string[]; }
 export interface LearningSubaccountOption {
   id: number;
   name: string;
@@ -44,6 +44,7 @@ export interface LearningReportOptions {
   subaccounts: LearningSubaccountOption[];
   assignmentGroups: string[];
   assessmentCategories: Array<AssessmentCategory>;
+  groupCategories: Record<string, AssessmentCategory[]>;
 }
 export interface LearningReportRow {
   studentId: number | null;
@@ -51,6 +52,9 @@ export interface LearningReportRow {
   name: string;
   grade: string | null;
   homeroom: string | null;
+  course: string | null;
+  offlineGraded: number;
+  scoredStudents: number;
   missing: number;
   submitted: number;
   graded: number;
@@ -61,6 +65,7 @@ export interface LearningReportRow {
 export interface LearningReportResult {
   summarySubjects?: { id: number; name: string }[] | null;
   classSummary?: HomeworkSummaryClass[] | null;
+  missingSummary?: { course: string | null; grade: string | null; homeroom: string | null; students: number }[] | null;
   rows: LearningReportRow[];
   totalCount: number;
   aggregateAvailable: boolean;
@@ -86,9 +91,12 @@ export class LearningReportsService {
   options(): Observable<LearningReportOptions> {
     return this.optionsRequest;
   }
-  assignments(courseIds: number[]): Observable<LearningAssignmentOption[]> {
+  assignments(courseIds: number[], groups: string[], search: string, selected: number[]): Observable<LearningAssignmentOption[]> {
     let params = new HttpParams();
     for (const id of courseIds) params = params.append('courseIds', id);
+    for (const group of groups) params = params.append('groups', group);
+    for (const id of selected) params = params.append('selectedIds', id);
+    if (search.trim()) params = params.set('search', search.trim());
     return this.http.get<LearningAssignmentOption[]>(`${this.url}/assignments`, { params });
   }
   run(query: LearningReportQuery): Observable<LearningReportResult> {

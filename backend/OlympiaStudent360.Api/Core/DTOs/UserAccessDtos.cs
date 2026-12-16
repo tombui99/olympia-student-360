@@ -15,6 +15,8 @@ public class UserAccessCapabilitiesDto
     public List<string> Homerooms { get; set; } = [];
     public List<string> SchoolLevels { get; set; } = [];
     public List<string> GradeLevels { get; set; } = [];
+    public bool CanAccessBehaviour { get; set; }
+    public bool CanAccessMentalHealth { get; set; }
     public bool CanAccessHealth { get; set; }
     public bool CanAccessBus { get; set; }
     public bool CanAccessMeals { get; set; }

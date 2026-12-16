@@ -32,7 +32,7 @@ interface NavItem {
   icon: IconDefinition;
   adminOnly?: boolean;
   accessManagerOnly?: boolean;
-  access?: 'academic' | 'health' | 'bus' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career';
+  access?: 'academic' | 'behaviour' | 'mentalHealth' | 'health' | 'bus' | 'meals' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career';
 }
 
 interface NavSection {
@@ -431,10 +431,10 @@ export class MainLayoutComponent {
         { path: '/support-journey', labelKey: 'nav.supportJourney', icon: faHandHoldingHeart, access: 'support' },
         { path: '/career-guidance', labelKey: 'nav.careerGuidance', icon: faCompass, access: 'career' },
         { path: '/subject-gradebooks', labelKey: 'nav.subjectGradebooks', icon: faTableColumns, access: 'academic' },
-        { path: '/behaviours', labelKey: 'nav.behaviours', icon: faAward, access: 'academic' },
+        { path: '/behaviours', labelKey: 'nav.behaviours', icon: faAward, access: 'behaviour' },
         { path: '/projects', labelKey: 'nav.projects', icon: faClipboardList, access: 'academic' },
         { path: '/bus-attendance', labelKey: 'nav.busAttendance', icon: faTableColumns, access: 'bus' },
-        { path: '/mental-health', labelKey: 'nav.mentalHealth', icon: faKitMedical, access: 'health' },
+        { path: '/mental-health', labelKey: 'nav.mentalHealth', icon: faKitMedical, access: 'mentalHealth' },
       ],
     },
     {

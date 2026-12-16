@@ -1,3 +1,4 @@
+import { SisTranscriptSummaryComponent } from '../transcripts/sis-transcript-summary.component';
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -18,9 +19,18 @@ interface Page { items: Row[]; summary: {total: number; submitted: number; missi
 interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectId: number | null; assignmentId: number | null; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
 
 @Component({
-  selector: 'app-subject-gradebooks', imports: [FormsModule, RouterLink, SearchableMultiSelectComponent],
+  selector: 'app-subject-gradebooks', imports: [FormsModule, RouterLink, SearchableMultiSelectComponent, SisTranscriptSummaryComponent],
   template: `
     <section class="space-y-5 text-[#32124f]">
+      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="l('Nguồn điểm', 'Grade source')">
+        <button type="button" class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-[#eee5f3]]="primary()"
+          [attr.aria-pressed]="primary()" (click)="primary.set(true)">{{ l('Tiểu học · SchoolOnline', 'Primary · SchoolOnline') }}</button>
+        <button type="button" class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-[#eee5f3]]="!primary()"
+          [attr.aria-pressed]="!primary()" (click)="primary.set(false)">{{ l('Khối 5–12 · Canvas', 'Grades 5–12 · Canvas') }}</button>
+      </div>
+      @if (primary()) {
+        <app-sis-transcript-summary [gradebook]="true" />
+      } @else {
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div><p class="text-xs font-bold uppercase tracking-[0.15em] text-[#8a6811]">BCM · Canvas</p><h2 class="mt-2 text-3xl font-semibold">{{ l('Sổ điểm bộ môn', 'Subject gradebooks') }}</h2>
           <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Điểm từng bài tập và tiến độ nộp bài theo môn, khối, lớp và Master Class.', 'Assignment marks and submission progress by subject, grade, class and Master Class.') }}</p></div>
@@ -74,10 +84,12 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
           <div class="flex justify-between border-t p-5 text-sm"><button [disabled]="result.page <= 1 || loading()" (click)="run(result.page - 1, true)">{{ l('Trước', 'Previous') }}</button><span>{{ result.totalCount }} · {{ result.page }} / {{ pages(result) }}</span><button [disabled]="result.page >= pages(result) || loading()" (click)="run(result.page + 1, true)">{{ l('Sau', 'Next') }}</button></div>
         </div>
       }
+      }
     </section>
   `,
 })
 export class SubjectGradebooksComponent implements OnInit {
+  readonly primary = signal(false);
   private readonly http = inject(HttpClient); private readonly base = inject(BASE_PATH) + '/api/subject-gradebooks';
   private readonly language = inject(LanguageService); private readonly excel = inject(ReportExcelExportService);
   readonly options = signal<Options | null>(null); readonly assignments = signal<Assignment[]>([]); readonly data = signal<Page | null>(null);

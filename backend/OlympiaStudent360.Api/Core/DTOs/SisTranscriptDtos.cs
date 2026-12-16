@@ -15,7 +15,8 @@ public sealed record SisTranscriptMarkDto(
 
 public sealed record SisTranscriptYearDto(string Id, string Name, string[] Grades);
 
-public sealed record SisTranscriptSummaryDto(int Students, SisTranscriptSubjectSummaryDto[] Subjects);
+public sealed record SisTranscriptSummaryDto(int Students, SisTranscriptSubjectSummaryDto[] Subjects,
+    SisPrimaryWarningDto[]? Warnings = null, SisPrimaryMarkRowDto[]? Marks = null);
 
 public sealed record SisTranscriptSubjectSummaryDto(string Id, string Name, SisTranscriptItemSummaryDto[] Items);
 
@@ -24,3 +25,8 @@ public sealed record SisTranscriptItemSummaryDto(
     decimal? Average, decimal? MaxScore, SisTranscriptRatingDto[] Ratings);
 
 public sealed record SisTranscriptRatingDto(string Letter, int Count);
+
+public sealed record SisPrimaryCohortDto(string[] Homerooms, SisPrimarySubjectDto[] Subjects);
+public sealed record SisPrimarySubjectDto(string Id, string Name);
+public sealed record SisPrimaryMarkRowDto(SisTranscriptStudentDto Student, SisTranscriptMarkDto Mark);
+public sealed record SisPrimaryWarningDto(SisTranscriptStudentDto Student, string Status, string Progress);

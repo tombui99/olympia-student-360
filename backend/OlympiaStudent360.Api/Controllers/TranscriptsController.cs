@@ -25,13 +25,13 @@ public class TranscriptsController(
 {
     private static readonly JsonSerializerOptions RecordJsonOptions = new(JsonSerializerDefaults.Web);
     // Whole transcripts are unavailable to subject-restricted viewers. All entry points enforce
-    // CanAccessWorkspace, then retain the existing student scope and efficient transcript joins.
+    // CanAccessTranscripts, then retain the existing student scope and efficient transcript joins.
     // Skipping redundant department filters here avoids correlated probes over historical scores.
     private IQueryable<CanvasCourseScore> TranscriptScores => context.CanvasCourseScores.IgnoreQueryFilters();
     private IQueryable<CanvasSubmission> TranscriptSubmissions => context.CanvasSubmissions.IgnoreQueryFilters();
     private IQueryable<CanvasEnrollment> TranscriptEnrollments => context.CanvasEnrollments.IgnoreQueryFilters();
     private IQueryable<CanvasCourse> TranscriptCourses => context.CanvasCourses.IgnoreQueryFilters();
-    private bool CanEditRecord => userAccess.Current.CanAccessWorkspace &&
+    private bool CanEditRecord => userAccess.Current.CanAccessTranscripts &&
         userAccess.Current.Role is "Admin" or "SchoolAdministration" or "Principal" or "Teacher";
 
     [HttpPut("students/{studentId:int}/record")]
@@ -133,7 +133,7 @@ public class TranscriptsController(
         [FromQuery] string? search = null,
         [FromQuery] int limit = 10)
     {
-        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
+        if (!userAccess.Current.CanAccessTranscripts) return Forbid();
         var term = search?.Trim();
         if (string.IsNullOrWhiteSpace(term) || term.Length < 2)
             return Ok(new List<TranscriptStudentDto>());
@@ -173,7 +173,7 @@ public class TranscriptsController(
         [FromQuery] int pageSize = 20,
         [FromQuery] string? search = null)
     {
-        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
+        if (!userAccess.Current.CanAccessTranscripts) return Forbid();
         page = Math.Max(page, 1);
         pageSize = Math.Clamp(pageSize, 10, 50);
         var term = search?.Trim();
@@ -228,7 +228,7 @@ public class TranscriptsController(
     [HttpGet("catalog")]
     public async Task<ActionResult<TranscriptCatalogDto>> GetCatalog(CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
+        if (!userAccess.Current.CanAccessTranscripts) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         var key = $"transcript-catalog:v2:{userAccess.Current.CacheKey}";
         if (cache != null && cache.TryGetValue<TranscriptCatalogDto>(key, out var cached)) return Ok(cached);
@@ -269,7 +269,7 @@ public class TranscriptsController(
         [FromQuery] string? gradeLevel = null,
         CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
+        if (!userAccess.Current.CanAccessTranscripts) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         academicYear = academicYear?.Trim();
         gradeLevel = gradeLevel?.Trim();
@@ -711,7 +711,7 @@ public class TranscriptsController(
         [FromQuery] string[]? excludedSubjects = null,
         CancellationToken cancellationToken = default)
     {
-        if (!userAccess.Current.CanAccessWorkspace) return Forbid();
+        if (!userAccess.Current.CanAccessTranscripts) return Forbid();
         if (!cancellationToken.CanBeCanceled) cancellationToken = HttpContext?.RequestAborted ?? default;
         var excludedSubjectCodes = ExcludedSubjectCodes(excludedSubjects);
         academicYear = academicYear.Trim();

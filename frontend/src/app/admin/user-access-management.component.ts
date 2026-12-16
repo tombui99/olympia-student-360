@@ -1,3 +1,4 @@
+import { studentPopulationScopes, toggleTeacherScope } from './teacher-scope-selection';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../core/language/language.service';
@@ -91,8 +92,10 @@ import { emptySubjectOrganization } from './subject-organization';
               </div>
             </div>
 
-            <div class="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              @for (scope of scopes(); track scope) {
+            <fieldset class="mt-6">
+              <legend class="font-semibold text-[#32124f]">{{ language.t('access.dataTypes') }}</legend>
+              <div class="mt-2 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              @for (scope of dataScopes(); track scope) {
                 <button type="button" class="relative min-h-28 rounded-xl border p-4 text-left transition"
                   [class.border-[#5b35f2]]="hasScope(scope)" [class.bg-[#f0f1ff]]="hasScope(scope)"
                   [class.ring-2]="hasScope(scope)" [class.ring-[#5b35f2]/15]="hasScope(scope)"
@@ -105,7 +108,23 @@ import { emptySubjectOrganization } from './subject-organization';
                   <span class="mt-1 block text-xs leading-5 text-[#6f6877]">{{ language.t('access.scope.' + scope + '.description') }}</span>
                 </button>
               }
-            </div>
+              </div>
+            </fieldset>
+
+            @if (!hasScope('All') && !hasScope('DepartmentDeputy')) {
+              <fieldset class="mt-6">
+                <legend class="font-semibold text-[#32124f]">{{ language.t('access.studentPopulation') }}</legend>
+                <div class="mt-2 flex flex-wrap gap-2">
+                  @for (scope of populationScopes; track scope) {
+                    <button type="button" class="rounded-md border border-[#ded7e4] px-4 py-2 text-sm"
+                      [class.bg-[#f0f1ff]]="hasScope(scope)" [attr.aria-pressed]="hasScope(scope)" (click)="toggleScope(scope)">
+                      {{ language.t('access.scope.' + scope + '.title') }}
+                    </button>
+                  }
+                </div>
+                <p class="mt-2 text-xs text-[#746a7c]">{{ language.t('access.studentPopulationHint') }}</p>
+              </fieldset>
+            }
 
             @if (hasScope('Class') && !hasScope('All')) {
               <section class="mt-6 rounded-xl border border-[#ded7e4] bg-[#faf9fc] p-5">
@@ -171,6 +190,9 @@ import { emptySubjectOrganization } from './subject-organization';
 export class UserAccessManagementComponent implements OnInit {
   readonly users = signal<TeacherAccessUser[]>([]);
   readonly scopes = signal<string[]>([]);
+  readonly populationScopes = studentPopulationScopes;
+  readonly dataScopes = computed(() => this.scopes().filter(scope =>
+    scope !== 'DataTypes' && !this.populationScopes.includes(scope)));
   readonly homerooms = signal<string[]>([]);
   readonly schoolLevels = signal<string[]>([]);
   readonly gradeLevels = signal<string[]>([]);
@@ -204,7 +226,8 @@ export class UserAccessManagementComponent implements OnInit {
     return this.filteredUsers().slice(start, start + this.pageSize);
   });
   readonly selectedCount = computed(() => this.selectedScopes().has('All')
-    ? this.scopes().length : this.selectedScopes().size);
+    ? this.scopes().filter(scope => scope !== 'DataTypes').length
+    : [...this.selectedScopes()].filter(scope => scope !== 'DataTypes').length);
   readonly hasChanges = computed(() => {
     const user = this.selectedUser();
     if (!user) return false;
@@ -270,19 +293,7 @@ export class UserAccessManagementComponent implements OnInit {
   hasScope(scope: string): boolean { return this.selectedScopes().has(scope); }
 
   toggleScope(scope: string): void {
-    const next = new Set(this.selectedScopes());
-    if (scope === 'All') {
-      if (next.has('All')) next.clear(); else { next.clear(); next.add('All'); }
-    } else if (next.has(scope)) {
-      next.delete(scope);
-      next.delete('All');
-    } else {
-      next.delete('All');
-      next.add(scope);
-      if (scope === 'DepartmentHead') next.delete('DepartmentDeputy');
-      if (scope === 'DepartmentDeputy') next.delete('DepartmentHead');
-    }
-    this.selectedScopes.set(next);
+    this.selectedScopes.set(toggleTeacherScope(this.selectedScopes(), scope, this.scopes().includes('DataTypes')));
   }
 
   toggleHomeroom(homeroom: string): void {
@@ -312,7 +323,8 @@ export class UserAccessManagementComponent implements OnInit {
   save(): void {
     if (this.saving()) return;
     const user = this.selectedUser();
-    if (!user || this.selectedScopes().size === 0) {
+    if (!user || this.selectedScopes().size === 0 ||
+      this.hasScope('DataTypes') && !this.dataScopes().some(scope => this.hasScope(scope))) {
       this.error.set(this.language.t('access.selectOne'));
       return;
     }

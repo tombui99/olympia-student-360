@@ -115,7 +115,7 @@ public class StudentsController : ControllerBase
 
         var canAccessAcademic = _userAccess.Current.CanAccessAcademic;
         var canAccessBus = _userAccess.Current.CanAccessBus;
-        if (!canAccessAcademic) atRiskOnly = false;
+        if (!_userAccess.Current.CanAccessAtRisk) atRiskOnly = false;
         var canvasPeriod = await _canvasReportingPeriods.ResolveAsync();
         if (canAccessAcademic && !await _context.ImportedReportBuilds.AsNoTracking().AnyAsync())
             return StatusCode(503, new { Message = "Report aggregates are being prepared." });
@@ -166,14 +166,14 @@ public class StudentsController : ControllerBase
                     SISUserId = student.SISUserId, FullName = student.FullName,
                     GradeLevel = student.GradeLevel, Homeroom = student.Homeroom,
                     Campus = student.Campus, EducationLevel = student.EducationLevel, Program = student.Program,
-                    BehaviourCount = canAccessAcademic ? snapshot?.BehaviourCount ?? 0 : 0,
-                    PositiveBehaviourCount = canAccessAcademic ? snapshot?.PositiveBehaviourCount ?? 0 : 0,
-                    ConcerningBehaviourCount = canAccessAcademic ? snapshot?.ConcerningBehaviourCount ?? 0 : 0,
+                    BehaviourCount = _userAccess.Current.CanAccessBehaviour ? snapshot?.BehaviourCount ?? 0 : 0,
+                    PositiveBehaviourCount = _userAccess.Current.CanAccessBehaviour ? snapshot?.PositiveBehaviourCount ?? 0 : 0,
+                    ConcerningBehaviourCount = _userAccess.Current.CanAccessBehaviour ? snapshot?.ConcerningBehaviourCount ?? 0 : 0,
                     ProjectCount = canAccessAcademic ? snapshot?.ProjectCount ?? 0 : 0,
-                    MentalHealthCount = _userAccess.Current.CanAccessHealth ? snapshot?.MentalHealthCount ?? 0 : 0,
-                    RiskLevel = canAccessAcademic && snapshot is not null
+                    MentalHealthCount = _userAccess.Current.CanAccessMentalHealth ? snapshot?.MentalHealthCount ?? 0 : 0,
+                    RiskLevel = _userAccess.Current.CanAccessAtRisk && snapshot is not null
                         ? canAccessBus ? snapshot.RiskLevelWithBus : snapshot.RiskLevelWithoutBus : "None",
-                    RiskFlagCount = canAccessAcademic && snapshot is not null
+                    RiskFlagCount = _userAccess.Current.CanAccessAtRisk && snapshot is not null
                         ? canAccessBus ? snapshot.RiskFlagCountWithBus : snapshot.RiskFlagCountWithoutBus : 0
                 };
             }).ToList(),
@@ -224,7 +224,7 @@ public class StudentsController : ControllerBase
             activity = new ReportDateRange(
                 activity.Start > canvasPeriod.Start ? activity.Start : canvasPeriod.Start,
                 activity.End < canvasPeriod.End ? activity.End : canvasPeriod.End);
-            var canAccessHealth = _userAccess.Current.CanAccessHealth;
+            var canAccessHealth = _userAccess.Current.CanAccessMentalHealth;
             var signals = ReportDateFilter.Apply(_context.ImportedReportAggregates.AsNoTracking()
                 .Where(item => item.AttentionCount > 0 &&
                     (item.Source == "student-behaviours" ||
@@ -771,9 +771,9 @@ public class StudentsController : ControllerBase
             : null;
         var risk = StudentClassificationService.ClassifyRisk(
             new StudentSignalSummary(
-                behaviourItems.Count(behaviour => behaviour.IncidentDate >= riskSince
+                behaviourItems.Count(behaviour => access.CanAccessBehaviour && behaviour.IncidentDate >= riskSince
                     && StudentClassificationService.IsConcerningBehaviour(behaviour)),
-                behaviourItems.Count(behaviour => behaviour.IncidentDate >= commendationSince
+                behaviourItems.Count(behaviour => access.CanAccessBehaviour && behaviour.IncidentDate >= commendationSince
                     && StudentClassificationService.IsCommendationBehaviour(behaviour)),
                 canvasAverage,
                 access.CanAccessBus
@@ -804,18 +804,18 @@ public class StudentsController : ControllerBase
             Flags = access.CanAccessAcademic ? risk.Flags : [],
             Summary = new StudentSummaryDto
             {
-                TotalBehaviours = access.CanAccessAcademic ? behaviourItems.Count : 0,
-                PositiveBehaviours = access.CanAccessAcademic ? behaviourItems.Count(StudentClassificationService.IsCommendationBehaviour) : 0,
-                ConcerningBehaviours = access.CanAccessAcademic ? behaviourItems.Count(StudentClassificationService.IsConcerningBehaviour) : 0,
-                BehavioursLast30Days = access.CanAccessAcademic ? behaviourItems.Count(behaviour => behaviour.IncidentDate >= last30Days) : 0,
+                TotalBehaviours = access.CanAccessBehaviour ? behaviourItems.Count : 0,
+                PositiveBehaviours = access.CanAccessBehaviour ? behaviourItems.Count(StudentClassificationService.IsCommendationBehaviour) : 0,
+                ConcerningBehaviours = access.CanAccessBehaviour ? behaviourItems.Count(StudentClassificationService.IsConcerningBehaviour) : 0,
+                BehavioursLast30Days = access.CanAccessBehaviour ? behaviourItems.Count(behaviour => behaviour.IncidentDate >= last30Days) : 0,
                 TotalProjects = access.CanAccessAcademic ? projectItems.Count : 0,
                 ActiveProjects = access.CanAccessAcademic ? projectItems.Count(project =>
                     !StudentDataEntryOptions.IsCompletedProjectStatus(project.Status))
                     : 0
             },
-            BehaviourTrend = access.CanAccessAcademic
+            BehaviourTrend = access.CanAccessBehaviour
                 ? BuildStudentBehaviourTrend(behaviourItems, hasYearFilter ? academicYear : null, now) : [],
-            Behaviours = (access.CanAccessAcademic ? behaviourItems : [])
+            Behaviours = (access.CanAccessBehaviour ? behaviourItems : [])
                 .OrderByDescending(behaviour => behaviour.IncidentDate)
                 .Select(behaviour => new StudentBehaviourDto
                 {
@@ -871,7 +871,7 @@ public class StudentsController : ControllerBase
                     NotesUpdatedByName = parent.ContactNote == null ? null : parent.ContactNote.UpdatedByName
                 })
                 .ToList(),
-            MentalHealthRecords = (access.CanAccessHealth ? mentalHealthItems : [])
+            MentalHealthRecords = (access.CanAccessMentalHealth ? mentalHealthItems : [])
                 .OrderByDescending(record => record.RecordDate)
                 .Select(ToMentalHealthDto)
                 .ToList(),

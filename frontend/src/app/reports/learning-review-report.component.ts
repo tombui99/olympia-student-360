@@ -70,7 +70,12 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
           [hint]="t('reports.learningReview.exactGroupHint')"
           [options]="groupChoices()" [selected]="query.assignmentGroupNames"
           (selectedChange)="selectGroups($event)" />
-        @if (reportKey === 'reading-completion') {
+        @if (usesAssignmentPicker()) {
+          <label class="grid content-start gap-1 self-start text-sm font-semibold text-[#32124f]">
+            {{ t('reports.learningReview.searchAssignments') }}
+            <input class="h-11 rounded-md border border-[#d8d0df] bg-white px-3 font-normal" name="assignmentSearch"
+              [disabled]="!query.courseIds.length" [ngModel]="assignmentSearch" (ngModelChange)="searchAssignments($event)" maxlength="80" />
+          </label>
           <app-searchable-multi-select
             [label]="t('reports.learningReview.assignments')"
             [searchPlaceholder]="t('reports.learningReview.searchAssignments')"
@@ -103,6 +108,20 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
             {{ t('reports.learningReview.minRate') }}
             <input class="h-11 rounded-md border border-[#d8d0df] bg-white px-3 font-normal" type="number" min="0" max="100" name="minCompletion" [(ngModel)]="query.minCompletion" />
           </label>
+        }
+        @if (reportKey === 'class-assessment') {
+          <label class="grid gap-1 self-start text-sm font-semibold text-[#32124f]">
+            {{ t('reports.learningReview.greenMinimum') }}
+            <input class="h-11 rounded-md border px-3" type="number" min="0" max="100" name="greenMinimum" [(ngModel)]="query.minScore" />
+          </label>
+          <label class="grid gap-1 self-start text-sm font-semibold text-[#32124f]">
+            {{ t('reports.learningReview.amberMinimum') }}
+            <input class="h-11 rounded-md border px-3" type="number" min="0" max="100" name="amberMinimum" [(ngModel)]="query.minCompletion" />
+          </label>
+          <p class="text-sm text-[#65596d] sm:col-span-2 xl:col-span-3">{{ t('reports.learningReview.class-assessment.help') }}</p>
+        }
+        @if (reportKey === 'grading-coverage' || reportKey === 'missing-frequency') {
+          <p class="text-sm text-[#65596d] sm:col-span-2 xl:col-span-3">{{ t('reports.learningReview.' + reportKey + '.method') }}</p>
         }
         @if (reportKey === 'reading-completion' && (!query.courseIds.length || !query.assignmentIds.length)) {
           <p class="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 sm:col-span-2 xl:col-span-3">
@@ -166,6 +185,29 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
               </div>
             </section>
           }
+          @if (data.missingSummary?.length) {
+            <section class="border-b border-[#eee8f1] p-5">
+              <h4 class="font-semibold text-[#32124f]">{{ t('reports.learningReview.missing-frequency.summary') }}</h4>
+              <div class="mt-3 max-h-80 overflow-auto">
+                <table class="w-full text-left text-sm">
+                  <thead class="sticky top-0 bg-[#f5f0f7]"><tr>
+                    <th scope="col" class="px-3 py-2">{{ t('reports.table.grade') }}</th>
+                    <th scope="col" class="px-3 py-2">{{ t('reports.table.class') }}</th>
+                    <th scope="col" class="px-3 py-2">{{ t('reports.leadership.subaccounts') }}</th>
+                    <th scope="col" class="px-3 py-2">{{ t('reports.learningReview.course') }}</th>
+                    <th scope="col" class="px-3 py-2 text-right">{{ t('reports.learningReview.studentCount') }}</th>
+                  </tr></thead>
+                  <tbody class="divide-y divide-[#eee8f1]">
+                    @for (row of data.missingSummary; track $index) {
+                      <tr><td class="px-3 py-2">{{ row.grade ?? '—' }}</td><td class="px-3 py-2">{{ row.homeroom ?? '—' }}</td>
+                        <td class="px-3 py-2">{{ subjectForCourse(row.course) }}</td>
+                        <td class="px-3 py-2">{{ row.course ?? '—' }}</td><td class="px-3 py-2 text-right">{{ row.students }}</td></tr>
+                    }
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          }
           @if (appliedQuery?.detailSubjectId) {
             <div class="flex flex-wrap items-center gap-3 px-5 pt-4 text-sm font-semibold text-[#32124f]">
               <span>{{ appliedQuery?.homeroom || '—' }} · {{ detailSubjectName() }}</span>
@@ -176,41 +218,53 @@ import { activityWeeks, ActivityPeriodSelection, normalizeActivityPeriod } from 
           <div class="overflow-x-auto">
             <table class="w-full min-w-[780px] border-collapse text-left text-sm">
               <thead class="bg-[#f5f0f7] text-xs uppercase tracking-[0.08em] text-[#5d486b]"><tr>
-                <th class="px-5 py-3">{{ t(reportKey === 'grading-coverage' ? 'reports.learningReview.course' : 'reports.learningReview.student') }}</th>
+                <th class="px-5 py-3">{{ t((reportKey === 'grading-coverage' || reportKey === 'class-assessment') ? 'reports.learningReview.course' : 'reports.learningReview.student') }}</th>
                 @if (reportKey !== 'grading-coverage') {
                   <th class="px-3 py-3">{{ t('reports.table.grade') }}</th>
                   <th class="px-3 py-3">{{ t('reports.table.class') }}</th>
                 }
+                @if (reportKey === 'missing-frequency') { <th class="px-3 py-3">{{ t('reports.learningReview.course') }}</th> }
+                @if (reportKey === 'class-assessment') { <th class="px-3 py-3 text-right">{{ t('reports.learningReview.studentCount') }}</th> }
                 @if (reportKey === 'missing-frequency' || reportKey === 'reading-completion') {
                   <th class="px-3 py-3 text-right">{{ t('reports.learningReview.missing') }}</th>
                 }
                 @if (reportKey === 'missing-frequency' || reportKey === 'reading-completion' || reportKey === 'grading-coverage') {
                   <th class="px-3 py-3 text-right">{{ t('reports.learningReview.submitted') }}</th>
                 }
-                @if (reportKey === 'grading-coverage') { <th class="px-3 py-3 text-right">{{ t('reports.learningReview.graded') }}</th> }
-                @if (reportKey === 'homework-achievement') {
+                @if (reportKey === 'grading-coverage') { <th class="px-3 py-3 text-right">{{ t('reports.learningReview.graded') }}</th>
+                  <th class="px-3 py-3 text-right">{{ t('reports.learningReview.offlineGraded') }}</th> }
+                @if (reportKey === 'homework-achievement' || reportKey === 'class-assessment') {
                   <th class="px-3 py-3 text-right">{{ t('reports.learningReview.score') }}</th>
                 }
                 @if (reportKey === 'reading-completion' || reportKey === 'grading-coverage') {
                   <th class="px-3 py-3 text-right">{{ t('reports.learningReview.rate') }}</th>
                 }
-                @if (reportKey === 'grading-coverage') {
+                @if (reportKey === 'grading-coverage' || reportKey === 'class-assessment') {
                   <th class="px-5 py-3">{{ t('reports.table.status') }}</th>
                 }
               </tr></thead>
               <tbody class="divide-y divide-[#eee8f1]">
-                @for (row of data.rows; track row.studentId ?? row.name) {
+                @for (row of data.rows; track $index) {
                   <tr>
                     <td class="px-5 py-3 font-semibold text-[#32124f]">{{ row.name }}
                       @if (row.sisUserId) { <span class="block text-xs font-normal text-[#817589]">{{ row.sisUserId }}</span> }
                     </td>
                     @if (reportKey !== 'grading-coverage') { <td class="px-3 py-3">{{ row.grade ?? '—' }}</td><td class="px-3 py-3">{{ row.homeroom ?? '—' }}</td> }
+                    @if (reportKey === 'missing-frequency') { <td class="px-3 py-3">{{ row.course ?? '—' }}</td> }
+                    @if (reportKey === 'class-assessment') { <td class="px-3 py-3 text-right">{{ row.scoredStudents }}</td> }
                     @if (reportKey === 'missing-frequency' || reportKey === 'reading-completion') { <td class="px-3 py-3 text-right">{{ row.missing }}</td> }
                     @if (reportKey === 'missing-frequency' || reportKey === 'reading-completion' || reportKey === 'grading-coverage') { <td class="px-3 py-3 text-right">{{ row.submitted }}</td> }
-                    @if (reportKey === 'grading-coverage') { <td class="px-3 py-3 text-right">{{ row.graded }}</td> }
-                    @if (reportKey === 'homework-achievement') { <td class="px-3 py-3 text-right">{{ number(row.score) }}</td> }
+                    @if (reportKey === 'grading-coverage') { <td class="px-3 py-3 text-right">{{ row.graded }}</td><td class="px-3 py-3 text-right">{{ row.offlineGraded }}</td> }
+                    @if (reportKey === 'homework-achievement' || reportKey === 'class-assessment') { <td class="px-3 py-3 text-right">{{ number(row.score) }}</td> }
                     @if (reportKey === 'reading-completion' || reportKey === 'grading-coverage') { <td class="px-3 py-3 text-right">{{ number(row.rate) }}</td> }
-                    @if (reportKey === 'grading-coverage') { <td class="px-5 py-3">{{ t('reports.learningReview.status.' + row.status) }}</td> }
+                    @if (reportKey === 'grading-coverage' || reportKey === 'class-assessment') {
+                      <td class="px-5 py-3">
+                        <span class="rounded px-2 py-1" [class.bg-emerald-100]="row.status === 'green'"
+                          [class.bg-amber-100]="row.status === 'amber'" [class.bg-red-100]="row.status === 'red'">
+                          {{ t('reports.learningReview.status.' + row.status) }}
+                        </span>
+                      </td>
+                    }
                   </tr>
                 }
               </tbody>
@@ -246,12 +300,29 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   readonly options = signal<LearningReportOptions | null>(null);
   readonly assignments = signal<LearningAssignmentOption[]>([]);
   readonly assignmentsLoading = signal(false);
-  readonly courseChoices = computed(() => (this.options()?.courses ?? [])
-    .map(course => ({ value: course.id, label: course.name })));
+  courseChoices() {
+    return this.availableCourses().map(course => ({ value: course.id, label: course.name }));
+  }
+  private availableCourses() {
+    const ids = new Set(this.selectedSubaccountOptions(this.query.subaccountIds).flatMap(account => account.accountIds));
+    return (this.options()?.courses ?? []).filter(course => !ids.size || (course.accountIds ?? []).some(id => ids.has(id)));
+  }
   readonly subaccountChoices = computed(() => (this.options()?.subaccounts ?? [])
     .map(account => ({ value: account.id, label: account.name })));
-  readonly groupChoices = computed(() => (this.options()?.assignmentGroups ?? [])
-    .map(group => ({ value: group, label: group })));
+  private availableGroups() {
+    const selected = new Set(this.query.courseIds);
+    return [...new Set(this.availableCourses().filter(course => !selected.size || selected.has(course.id))
+      .flatMap(course => course.groups ?? []))].sort((a, b) => a.localeCompare(b));
+  }
+  groupChoices() {
+    const { assessmentCategory } = this.query;
+    return this.availableGroups().filter(group => assessmentCategory === 'all' ||
+      (!this.options()?.groupCategories || this.options()?.groupCategories[group]?.includes(assessmentCategory))).map(group => ({ value: group, label: group }));
+  }
+  subjectForCourse(name: string | null): string {
+    const id = this.options()?.courses.find(course => course.name === name)?.accountIds?.[0];
+    return this.options()?.subaccounts.find(account => id !== undefined && account.accountIds.includes(id))?.name ?? '—';
+  }
   readonly assignmentChoices = computed(() => {
     const courses = new Map((this.options()?.courses ?? []).map(course => [course.id, course.name]));
     return this.assignments().map(assignment => ({
@@ -268,6 +339,7 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   private loadedKey: LearningReportKey | null = null;
   private requestVersion = 0;
   appliedQuery: LearningReportQuery | null = null;
+  assignmentSearch = '';
   private assignmentRequestVersion = 0;
   private assignmentTimer?: ReturnType<typeof setTimeout>;
 
@@ -305,29 +377,51 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   valid(): boolean {
     return !!this.academicYear && this.query.maxMissing >= 0 && this.query.minScore >= 0 && this.query.minScore <= 100
       && this.query.minCompletion >= 0 && this.query.minCompletion <= 100
+      && (this.reportKey !== 'class-assessment' || this.query.minCompletion <= this.query.minScore &&
+        (this.query.assessmentCategory !== 'all' || this.query.assignmentIds.length > 0))
       && (this.reportKey !== 'reading-completion' ||
         (this.query.courseIds.length > 0 && this.query.assignmentIds.length > 0));
   }
   selectCourses(values: Array<string | number>): void {
     this.query.courseIds = values.map(Number);
-    this.onCoursesChange();
+    this.refreshDependentFilters();
   }
   selectSubaccounts(values: Array<string | number>): void {
     this.query.subaccountIds = values.map(Number);
+    this.refreshDependentFilters();
+  }
+  private refreshDependentFilters(): void {
+    const courseIds = new Set(this.availableCourses().map(course => course.id));
+    this.query.courseIds = this.query.courseIds.filter(id => courseIds.has(id));
+    const categories = this.availableGroups().flatMap(group => this.options()?.groupCategories?.[group] ?? []);
+    if (this.options()?.groupCategories && !categories.includes(this.query.assessmentCategory)) {
+      this.query.assessmentCategory = 'all';
+    }
+    const groups = new Set(this.groupChoices().map(group => group.value));
+    this.query.assignmentGroupNames = this.query.assignmentGroupNames.filter(group => groups.has(group));
+    this.query.detailSubjectId = null; this.query.grade = null; this.query.homeroom = null;
+    this.assignmentSearch = '';
+    this.onCoursesChange();
   }
   selectedSubaccountOptionIds(): number[] {
     return this.selectedSubaccountOptions(this.query.subaccountIds).map(account => account.id);
   }
   categoryChoices(): LearningReportQuery['assessmentCategory'][] {
-    return assessmentCategoryChoices(this.options()?.assessmentCategories, this.query.assessmentCategory);
+    const options = this.options();
+    const categories = options?.groupCategories
+      ? this.availableGroups().flatMap(group => options.groupCategories[group] ?? [])
+      : options?.assessmentCategories;
+    return assessmentCategoryChoices(categories, this.query.assessmentCategory);
   }
   selectGroups(values: Array<string | number>): void {
     this.query.assignmentGroupNames = values.map(String);
+    this.onCoursesChange();
   }
   selectCategory(category: LearningReportQuery['assessmentCategory']): void {
     this.query.assessmentCategory = category;
     this.query.assignmentGroupNames = [];
     this.query.detailSubjectId = null; this.query.grade = null; this.query.homeroom = null;
+    this.onCoursesChange();
   }
   openClass(row: HomeworkSummaryClass, subjectId: number): void {
     if (!this.appliedQuery) return;
@@ -345,11 +439,16 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   selectAssignments(values: Array<string | number>): void {
     this.query.assignmentIds = values.map(Number);
   }
+  usesAssignmentPicker(): boolean { return this.reportKey === 'reading-completion' || this.reportKey === 'class-assessment'; }
+  searchAssignments(search: string): void {
+    this.assignmentSearch = search;
+    this.onCoursesChange();
+  }
   onCoursesChange(): void {
     const selected = this.query.courseIds;
     const version = ++this.assignmentRequestVersion;
     if (this.assignmentTimer) clearTimeout(this.assignmentTimer);
-    if (this.reportKey !== 'reading-completion') { this.assignmentsLoading.set(false); return; }
+    if (!this.usesAssignmentPicker()) { this.assignmentsLoading.set(false); return; }
     if (!selected.length) {
       this.assignmentsLoading.set(false);
       this.assignments.set([]);
@@ -358,7 +457,9 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
     }
     this.assignmentsLoading.set(true);
     this.assignmentTimer = setTimeout(() => {
-      this.reports.assignments(selected).subscribe({
+      const allowedGroups = this.query.assignmentGroupNames.length ? this.query.assignmentGroupNames :
+        this.query.assessmentCategory === 'all' ? [] : this.groupChoices().map(group => group.value);
+      this.reports.assignments(selected, allowedGroups, this.assignmentSearch, this.query.assignmentIds).subscribe({
         next: items => {
           if (version !== this.assignmentRequestVersion) return;
           this.assignmentsLoading.set(false);
@@ -395,7 +496,7 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
       term: this.term,
     };
     this.syncQueryToUrl();
-    if (this.reportKey === 'reading-completion') {
+    if (this.usesAssignmentPicker()) {
       this.result.set(null);
       this.loading.set(false);
       return;
@@ -474,13 +575,17 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
         period: this.periodLabel,
         filters: this.appliedExportFilters(applied),
         columns: [
-          { header: this.t(this.reportKey === 'grading-coverage' ? 'reports.learningReview.course' : 'reports.learningReview.student'), value: row => row.name },
+          { header: this.t((this.reportKey === 'grading-coverage' || this.reportKey === 'class-assessment') ? 'reports.learningReview.course' : 'reports.learningReview.student'), value: row => row.name },
           { header: 'SIS ID', value: row => row.sisUserId },
+          { header: this.t('reports.leadership.subaccounts'), value: row => row.course ? this.subjectForCourse(row.course) : null },
+          { header: this.t('reports.learningReview.course'), value: row => row.course },
           { header: this.t('reports.table.grade'), value: row => row.grade },
           { header: this.t('reports.table.class'), value: row => row.homeroom },
           { header: this.t('reports.learningReview.missing'), value: row => row.missing },
           { header: this.t('reports.learningReview.submitted'), value: row => row.submitted },
           { header: this.t('reports.learningReview.graded'), value: row => row.graded },
+          { header: this.t('reports.learningReview.offlineGraded'), value: row => this.reportKey === 'grading-coverage' ? row.offlineGraded : null },
+          { header: this.t('reports.learningReview.studentCount'), value: row => this.reportKey === 'class-assessment' ? row.scoredStudents : null },
           { header: this.t('reports.learningReview.score'), value: row => row.score, format: 'percentage' },
           { header: this.t('reports.learningReview.rate'), value: row => row.rate, format: 'percentage' },
           { header: this.t('reports.table.status'), value: row => this.t(`reports.learningReview.status.${row.status}`) },
@@ -545,7 +650,7 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
     this.error.set(null);
     this.query = this.queryFromUrl();
     this.onCoursesChange();
-    if (this.reportKey !== 'reading-completion' || this.query.assignmentIds.length) this.fetchPage();
+    if (this.valid()) this.fetchPage();
     else this.loading.set(false);
   }
   private queryFromUrl(): LearningReportQuery {
@@ -618,7 +723,7 @@ export class LearningReviewReportComponent implements OnInit, OnChanges, OnDestr
   }
   private defaultQuery(): LearningReportQuery {
     return { reportKey: 'missing-frequency', academicYear: '', term: 'all', month: null, weekStart: null,
-      courseIds: [], subaccountIds: [], assignmentIds: [], maxMissing: 2, minScore: 80, minCompletion: 90,
+      courseIds: [], subaccountIds: [], assignmentIds: [], maxMissing: 2, minScore: 80, minCompletion: this.reportKey === 'class-assessment' ? 65 : this.reportKey === 'reading-completion' ? 100 : 90,
       assignmentGroupNames: [], assessmentCategory: 'all', page: 1,
       ...(this.activityPeriod ?? {}),
     };

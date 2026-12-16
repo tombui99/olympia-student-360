@@ -257,22 +257,28 @@ public class StudentSupportActionsController(AppDbContext context, UserAccessSer
     {
         var query = userAccess.ApplyStudentScope(
             context.StudentSupportActions.AsNoTracking().Include(item => item.Student), item => item.Student);
-        if (!userAccess.Current.CanAccessHealth) query = query.Where(item => item.Category != "MentalHealth");
-        if (!userAccess.Current.CanAccessAcademic) query = query.Where(item => item.Category == "MentalHealth");
+        if (!userAccess.Current.CanAccessMentalHealth) query = query.Where(item => item.Category != "MentalHealth");
+        if (!userAccess.Current.CanAccessBehaviour) query = query.Where(item => item.Category != "Behaviour");
+        if (!userAccess.Current.CanAccessAcademic) query = query.Where(item => item.Category != "Learning");
         return query;
     }
 
     private IQueryable<StudentSupportAction> EditableActions()
     {
         var query = userAccess.ApplyStudentScope(context.StudentSupportActions, item => item.Student);
-        if (!userAccess.Current.CanAccessHealth) query = query.Where(item => item.Category != "MentalHealth");
-        if (!userAccess.Current.CanAccessAcademic) query = query.Where(item => item.Category == "MentalHealth");
+        if (!userAccess.Current.CanAccessMentalHealth) query = query.Where(item => item.Category != "MentalHealth");
+        if (!userAccess.Current.CanAccessBehaviour) query = query.Where(item => item.Category != "Behaviour");
+        if (!userAccess.Current.CanAccessAcademic) query = query.Where(item => item.Category != "Learning");
         return query;
     }
 
-    private bool CanAccessCategory(string category) => category == "MentalHealth"
-        ? userAccess.Current.CanAccessHealth
-        : userAccess.Current.CanAccessAcademic;
+    private bool CanAccessCategory(string category) => category switch
+    {
+        "MentalHealth" => userAccess.Current.CanAccessMentalHealth,
+        "Behaviour" => userAccess.Current.CanAccessBehaviour,
+        "Learning" => userAccess.Current.CanAccessAcademic,
+        _ => false
+    };
 
     private async Task<(string UserId, string UserName)> CurrentUser()
     {

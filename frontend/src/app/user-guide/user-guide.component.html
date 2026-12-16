@@ -5,6 +5,14 @@
       <h2 class="mt-2 text-3xl font-semibold text-[#32124f]">{{ language.t('guide.title') }}</h2>
       <p class="mt-2 text-sm leading-6 text-[#6f6877]">{{ language.t('guide.description') }}</p>
     </div>
+    <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="language.t('guide.languages')">
+      <button type="button" lang="vi" class="rounded-md border border-[#cec0df] px-3 py-2 text-sm"
+        [class.bg-[#ede6fa]]="guideLanguage() === 'vi'" [attr.aria-pressed]="guideLanguage() === 'vi'"
+        (click)="switchLanguage('vi')">Tiếng Việt</button>
+      <button type="button" lang="en" class="rounded-md border border-[#cec0df] px-3 py-2 text-sm"
+        [class.bg-[#ede6fa]]="guideLanguage() === 'en'" [attr.aria-pressed]="guideLanguage() === 'en'"
+        (click)="switchLanguage('en')">English</button>
+    </div>
     @if (manual()?.canEdit && !editing() && !loading()) {
       <button type="button" class="rounded-lg bg-[#5739ed] px-4 py-3 text-sm font-semibold text-white hover:bg-[#462bd2]" (click)="startEditing()">{{ language.t('guide.edit') }}</button>
     }

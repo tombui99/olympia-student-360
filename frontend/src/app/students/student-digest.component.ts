@@ -1,13 +1,15 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, viewChild } from '@angular/core';
 import { NgClass } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { LanguageService } from '../core/language/language.service';
 import { RiskFlag, StudentProfileDetail, StudentsService } from './students.service';
+import { SisStudentMarksComponent } from '../transcripts/sis-student-marks.component';
+import { AuthenticationService } from '../core/auth/auth.service';
 import { riskBadgeClass } from './risk.util';
 
 @Component({
   selector: 'app-student-digest',
-  imports: [NgClass, RouterLink],
+  imports: [NgClass, RouterLink, SisStudentMarksComponent],
   template: `
     <section class="space-y-6">
       <div class="no-print flex flex-wrap items-center justify-between gap-3">
@@ -25,6 +27,7 @@ import { riskBadgeClass } from './risk.util';
           <button
             class="inline-flex items-center gap-2 rounded-md bg-[#32124f] px-4 py-2 text-sm font-semibold text-white transition hover:bg-[#4b2070]"
             type="button"
+            [disabled]="sisMarks()?.view()?.kind === 'loading'"
             (click)="print()"
           >
             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -175,6 +178,12 @@ import { riskBadgeClass } from './risk.util';
             }
           </section>
 
+          @if (auth.canAccess('academic') && ['1', '2', '3', '4'].includes(profile.gradeLevel?.trim() ?? '')) {
+            <section class="mt-6">
+              <h2 class="text-sm font-semibold uppercase tracking-[0.12em] text-[#32124f]">{{ languageService.t('sis.source') }}</h2>
+              <app-sis-student-marks [studentId]="profile.id" [matrix]="true" />
+            </section>
+          } @else if (auth.canAccess('academic')) {
           <section class="mt-6">
             <h2 class="text-sm font-semibold uppercase tracking-[0.12em] text-[#32124f]">
               {{ languageService.t('digest.canvas.title') }}
@@ -228,6 +237,8 @@ import { riskBadgeClass } from './risk.util';
             }
           </section>
 
+          }
+
           <footer class="mt-8 border-t border-[#ebe6ef] pt-4 text-xs text-[#9a91a3]">
             {{ languageService.t('digest.footer') }}
           </footer>
@@ -241,6 +252,8 @@ export class StudentDigestComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
   readonly languageService = inject(LanguageService);
+  readonly auth = inject(AuthenticationService);
+  readonly sisMarks = viewChild(SisStudentMarksComponent);
 
   readonly student = signal<StudentProfileDetail | null>(null);
   readonly loading = signal(true);

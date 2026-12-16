@@ -629,7 +629,7 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
         }
 
         @if (activeSection() === 'wellbeing') {
-        <app-student-health-surveys [studentId]="profile.id" />
+        @if (authService.canAccess('mentalHealth')) {
         <section class="rounded-lg border border-[#ebe6ef] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)]">
           <div class="border-b border-[#ebe6ef] p-6">
             <h3 class="text-lg font-semibold text-[#32124f]">{{ languageService.t('studentProfile.mental.title') }}</h3>
@@ -683,6 +683,9 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
           </div>
         </section>
 
+        }
+        @if (authService.canAccess('health')) {
+        <app-student-health-surveys [studentId]="profile.id" />
         <section class="rounded-lg border border-[#ebe6ef] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)]">
           <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[#ebe6ef] p-6">
             <div>
@@ -734,6 +737,8 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
         </section>
         }
 
+        }
+
         @if (activeSection() === 'learning' && authService.canAccess('academic')) {
         <section class="rounded-lg border border-[#ebe6ef] bg-white shadow-[0_12px_35px_rgba(50,18,79,0.08)]">
           <div class="flex flex-wrap items-center justify-between gap-4 border-b border-[#ebe6ef] p-6">
@@ -755,7 +760,7 @@ type LearningTableTab = 'courseGrades' | 'recentSubmissions';
           </div>
 
           @if (sisLearning) {
-            <app-sis-student-marks [studentId]="profile.id" />
+            <app-sis-student-marks [studentId]="profile.id" [matrix]="true" />
           } @else if (profile.canvas.hasData) {
             @if (filteredCanvasJourney().length) {
               <div class="border-b border-[#ebe6ef] p-6">
@@ -1195,10 +1200,11 @@ export class StudentProfileComponent implements OnInit {
       ];
       return sections.filter((item) => {
         if (item.id === 'transport') return this.authService.canAccess('bus');
-        if (item.id === 'wellbeing') return this.authService.canAccess('health');
+        if (item.id === 'wellbeing') return this.authService.canAccess('health') || this.authService.canAccess('mentalHealth');
+        if (item.id === 'behaviours') return this.authService.canAccess('behaviour');
         if (item.id === 'support') return this.authService.canAccess('support');
         if (item.id === 'career') return this.authService.canAccess('career');
-        if (['parents', 'behaviours', 'projects', 'learning'].includes(item.id)) {
+        if (['parents', 'projects', 'learning'].includes(item.id)) {
           return this.authService.canAccess('academic');
         }
         return true;
@@ -1349,6 +1355,8 @@ export class StudentProfileComponent implements OnInit {
       return;
     }
     this.studentId = id;
+    const requestedYear = this.route.snapshot.queryParamMap.get('academicYear') ?? '';
+    if (/^\d{4}-\d{4}$/.test(requestedYear)) this.selectedYear.set(requestedYear);
     this.route.queryParamMap.subscribe((params) => {
       const requestedSection = params.get('section');
       this.activeSection.set(this.isProfileSection(requestedSection) ? requestedSection : 'overview');

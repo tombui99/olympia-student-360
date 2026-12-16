@@ -1925,7 +1925,7 @@ public class DashboardController : ControllerBase
         }
         // Reduce daily persisted measures to the twelve chart points in SQL. The previous path
         // transferred every matching aggregate row and folded it in API memory.
-        var behaviourRows = access.CanAccessAcademic
+        var behaviourRows = access.CanAccessBehaviour
             ? await behaviours.GroupBy(item => new { item.EventDay.Year, item.EventDay.Month })
                 .Select(group => new
                 {
@@ -1935,7 +1935,7 @@ public class DashboardController : ControllerBase
                 })
                 .ToListAsync()
             : [];
-        var behavioursLast30Days = access.CanAccessAcademic
+        var behavioursLast30Days = access.CanAccessBehaviour
             ? await facts.Where(item => item.Source == "student-behaviours")
                 .SumAsync(item => (int?)item.Recent30Count) ?? 0
             : 0;
@@ -1960,7 +1960,7 @@ public class DashboardController : ControllerBase
             TotalHealthVisits = access.CanAccessHealth
                 ? await datedFacts.Where(item => item.Source == "student-health-visits" && item.StudentProfileId != null)
                     .SumAsync(item => (int?)item.RecordCount) ?? 0 : 0,
-            TotalMentalHealthRecords = access.CanAccessHealth
+            TotalMentalHealthRecords = access.CanAccessMentalHealth
                 ? await datedFacts.Where(item => item.Source == "student-mental-health")
                     .SumAsync(item => (int?)item.RecordCount) ?? 0 : 0,
             TotalBusRecords = access.CanAccessBus
@@ -1981,7 +1981,7 @@ public class DashboardController : ControllerBase
                 ? snapshot.RiskLevelWithBus : snapshot.RiskLevelWithoutBus;
             var concernCount = snapshot?.RiskConcerningCount ?? 0;
             var riskBusViolationCount = access.CanAccessBus ? snapshot?.RiskBusCount ?? 0 : 0;
-            if (access.CanAccessAcademic) switch (riskLevel)
+            if (access.CanAccessAtRisk) switch (riskLevel)
             {
                 case "High":
                     overview.AtRiskHigh++;
@@ -1994,7 +1994,7 @@ public class DashboardController : ControllerBase
                     break;
             }
 
-            if (access.CanAccessAcademic && riskLevel != "None")
+            if (access.CanAccessAtRisk && riskLevel != "None")
             {
                 attentionCandidates.Add((student, riskLevel, concernCount + riskBusViolationCount));
             }
@@ -2031,7 +2031,7 @@ public class DashboardController : ControllerBase
                 }
                 classScores.Add(canvasAverage);
             }
-            if (access.CanAccessAcademic && riskLevel != "None")
+            if (access.CanAccessAtRisk && riskLevel != "None")
             {
                 bucket.AtRisk++;
                 classBucket.AtRisk++;
@@ -2053,7 +2053,7 @@ public class DashboardController : ControllerBase
                 bucket.Value.AverageCanvasScorePercentage = Math.Round(scores.Average(), 1);
             }
         }
-        overview.BehaviourTrend = access.CanAccessAcademic
+        overview.BehaviourTrend = access.CanAccessBehaviour
             ? BuildAggregateTrend(behaviourRows.Select(item =>
                     (new DateTime(item.Year, item.Month, 1), item.RecordCount)),
                 period.Start, period.End, now) : [];

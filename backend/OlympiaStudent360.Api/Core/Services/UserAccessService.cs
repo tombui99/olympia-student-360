@@ -12,6 +12,9 @@ public static class TeacherAccessScopes
     public const string Health = "Health";
     public const string Bus = "Bus";
     public const string Meals = "Meals";
+    public const string Behaviour = "Behaviour";
+    public const string MentalHealth = "MentalHealth";
+    public const string DataTypes = "DataTypes";
     public const string Academic = "Academic";
     public const string Class = "Class";
     public const string SchoolLevel = "SchoolLevel";
@@ -20,7 +23,7 @@ public static class TeacherAccessScopes
     public const string DepartmentDeputy = "DepartmentDeputy";
     public const string UCC = "UCC";
 
-    public static readonly string[] Values = [All, Health, Bus, Meals, Academic, Class, SchoolLevel, Grade, DepartmentHead, DepartmentDeputy, UCC];
+    public static readonly string[] Values = [All, Health, Bus, Meals, Academic, Class, SchoolLevel, Grade, DepartmentHead, DepartmentDeputy, UCC, Behaviour, MentalHealth, DataTypes];
 
     public static bool IsValid(string value) =>
         Values.Contains(value, StringComparer.OrdinalIgnoreCase);
@@ -80,13 +83,20 @@ public sealed record UserAccessSnapshot(
     public bool CanAccessHealth => HasAll || Scopes.Contains(TeacherAccessScopes.Health);
     public bool CanAccessBus => HasAll || Scopes.Contains(TeacherAccessScopes.Bus);
     public bool CanAccessMeals => HasAll || Scopes.Contains(TeacherAccessScopes.Meals);
+    private bool UsesDataTypes => Scopes.Contains(TeacherAccessScopes.DataTypes);
+    public bool CanAccessBehaviour => HasAll || Scopes.Contains(TeacherAccessScopes.Behaviour) ||
+        !UsesDataTypes && CanAccessAcademic;
+    public bool CanAccessMentalHealth => HasAll || Scopes.Contains(TeacherAccessScopes.MentalHealth) ||
+        !UsesDataTypes && CanAccessHealth;
     public bool CanAccessAcademic => HasAll || Scopes.Contains(TeacherAccessScopes.Academic) ||
-        Scopes.Contains(TeacherAccessScopes.Class) || Scopes.Contains(TeacherAccessScopes.SchoolLevel) ||
-        Scopes.Contains(TeacherAccessScopes.Grade) || RestrictsSubjects;
-    public bool CanAccessWorkspace => CanAccessAcademic && !RestrictsSubjects;
-    public bool CanAccessAtRisk => CanAccessAcademic && !RestrictsSubjects;
-    public bool CanAccessCommendations => CanAccessAcademic && !RestrictsSubjects;
-    public bool CanAccessSupport => CanAccessAcademic || CanAccessHealth;
+        RestrictsSubjects || !UsesDataTypes &&
+        (Scopes.Contains(TeacherAccessScopes.Class) || Scopes.Contains(TeacherAccessScopes.SchoolLevel) ||
+         Scopes.Contains(TeacherAccessScopes.Grade));
+    public bool CanAccessTranscripts => CanAccessAcademic && !RestrictsSubjects;
+    public bool CanAccessWorkspace => CanAccessAcademic && CanAccessBehaviour && !RestrictsSubjects;
+    public bool CanAccessAtRisk => CanAccessAcademic && CanAccessBehaviour && !RestrictsSubjects;
+    public bool CanAccessCommendations => CanAccessAtRisk;
+    public bool CanAccessSupport => CanAccessAcademic || CanAccessBehaviour || CanAccessMentalHealth;
     public bool CanAccessForms => CanAccessAcademic || CanAccessHealth || CanAccessBus;
     public bool CanManageForms => HasAll || Scopes.Contains(TeacherAccessScopes.Academic) ||
         Scopes.Contains(TeacherAccessScopes.Health) || Scopes.Contains(TeacherAccessScopes.Bus);
@@ -118,9 +128,11 @@ public sealed record UserAccessSnapshot(
 
     public bool CanAccessModule(string moduleId) => moduleId switch
     {
-        "student-health-visits" or "student-mental-health" => CanAccessHealth,
+        "student-health-visits" => CanAccessHealth,
+        "student-mental-health" => CanAccessMentalHealth,
         "student-bus-attendance" => CanAccessBus,
-        "student-behaviours" or "student-projects" => CanAccessAcademic,
+        "student-behaviours" => CanAccessBehaviour,
+        "student-projects" => CanAccessAcademic,
         _ => HasAll
     };
 
@@ -128,10 +140,15 @@ public sealed record UserAccessSnapshot(
     {
         if (HasAll) return true;
         var classification = $"{metricId} {source} {category}";
-        if (metricId is "mental-health-records" or "high-risk-mental-health" or "health-visit-records" ||
-            classification.Contains("health", StringComparison.OrdinalIgnoreCase) ||
+        if (classification.Contains("mental-health", StringComparison.OrdinalIgnoreCase) ||
+            classification.Contains("mental health", StringComparison.OrdinalIgnoreCase) ||
             classification.Contains("wellbeing", StringComparison.OrdinalIgnoreCase) ||
-            classification.Contains("well-being", StringComparison.OrdinalIgnoreCase) ||
+            classification.Contains("well-being", StringComparison.OrdinalIgnoreCase))
+            return CanAccessMentalHealth;
+        if (classification.Contains("behaviour", StringComparison.OrdinalIgnoreCase))
+            return CanAccessBehaviour;
+        if (metricId == "health-visit-records" ||
+            classification.Contains("health", StringComparison.OrdinalIgnoreCase) ||
             classification.Contains("medical", StringComparison.OrdinalIgnoreCase) ||
             classification.Contains("clinic", StringComparison.OrdinalIgnoreCase))
             return CanAccessHealth;
@@ -347,9 +364,22 @@ public sealed class UserAccessService(AppDbContext context, IHttpContextAccessor
         (gradeLevels ?? []).Select(TeacherGradeLevels.Canonical).OfType<string>()
             .Distinct().OrderBy(grade => int.Parse(grade, System.Globalization.CultureInfo.InvariantCulture)).ToList();
 
-    public static string? ValidateRequestedScopes(IEnumerable<string>? scopes) =>
-        (scopes ?? []).Any(scope => TeacherAccessScopes.Canonical(scope) == null)
-            ? "One or more selected access scopes are invalid." : null;
+    public static string? ValidateRequestedScopes(IEnumerable<string>? scopes)
+    {
+        if ((scopes ?? []).Any(scope => TeacherAccessScopes.Canonical(scope) == null))
+            return "One or more selected access scopes are invalid.";
+        var selected = NormalizeScopes(scopes);
+        if (!selected.Contains(TeacherAccessScopes.DataTypes)) return null;
+        if (selected.Count(scope => scope is TeacherAccessScopes.Class or TeacherAccessScopes.Grade or TeacherAccessScopes.SchoolLevel) > 1 ||
+            selected.Contains(TeacherAccessScopes.DepartmentDeputy) &&
+            selected.Any(scope => scope is TeacherAccessScopes.Class or TeacherAccessScopes.Grade))
+            return "Choose only one student population type.";
+        if (!selected.Any(scope => scope is TeacherAccessScopes.Academic or TeacherAccessScopes.Behaviour or
+            TeacherAccessScopes.Bus or TeacherAccessScopes.UCC or TeacherAccessScopes.MentalHealth or
+            TeacherAccessScopes.Health or TeacherAccessScopes.Meals or TeacherAccessScopes.DepartmentHead or TeacherAccessScopes.DepartmentDeputy))
+            return "Choose at least one data type.";
+        return null;
+    }
 
     public static string? ValidateRequestedGrades(IEnumerable<string>? grades) =>
         (grades ?? []).Any(grade => TeacherGradeLevels.Canonical(grade) == null)
@@ -395,11 +425,11 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
 
         if (path.StartsWith("/api/transcripts/sis")) return access.CanAccessAcademic;
         if (path.StartsWith("/api/transcripts") || path.StartsWith("/api/dashboard/canvas-explore"))
-            return access.CanAccessAcademic && access.CanAccessWorkspace;
+            return access.CanAccessTranscripts;
         if (path.StartsWith("/api/reports/health-visits")) return access.CanAccessHealth;
         if (path.StartsWith("/api/reports/student-meals")) return access.CanAccessMeals;
-        if (path.StartsWith("/api/reports/behaviours") || path.StartsWith("/api/reports/subject-support"))
-            return access.CanAccessAcademic;
+        if (path.StartsWith("/api/reports/behaviours")) return access.CanAccessBehaviour;
+        if (path.StartsWith("/api/reports/subject-support")) return access.CanAccessAcademic;
         if (path.StartsWith("/api/reports/custom") || path.StartsWith("/api/workspace-ai-reports") ||
             path.StartsWith("/api/users/directory")) return access.CanAccessWorkspace;
         if (path.StartsWith("/api/dashboard/metrics") || path.StartsWith("/api/dashboard/metric-drilldown"))
@@ -411,10 +441,10 @@ public sealed class UserAccessMiddleware(RequestDelegate next)
         if (path.StartsWith("/api/students/at-risk") || path.StartsWith("/api/students/commendations") ||
             path.StartsWith("/api/students/classification-settings")) return access.CanAccessAtRisk;
         if (path.StartsWith("/api/students/") && path.Contains("/canvas/")) return access.CanAccessAcademic;
-        if (path.StartsWith("/api/students/") && (path.EndsWith("/behaviours") ||
-            path.EndsWith("/projects") || path.Contains("/parents/"))) return access.CanAccessAcademic;
-        if (path.StartsWith("/api/students/") && (path.EndsWith("/mental-health") ||
-            path.EndsWith("/health-visits"))) return access.CanAccessHealth;
+        if (path.StartsWith("/api/students/") && path.EndsWith("/behaviours")) return access.CanAccessBehaviour;
+        if (path.StartsWith("/api/students/") && (path.EndsWith("/projects") || path.Contains("/parents/"))) return access.CanAccessAcademic;
+        if (path.StartsWith("/api/students/") && path.EndsWith("/mental-health")) return access.CanAccessMentalHealth;
+        if (path.StartsWith("/api/students/") && path.EndsWith("/health-visits")) return access.CanAccessHealth;
         if (path.StartsWith("/api/students/") && path.EndsWith("/bus-attendance")) return access.CanAccessBus;
 
         var moduleId = ModuleFromPath(path, "/api/module-records/") ??

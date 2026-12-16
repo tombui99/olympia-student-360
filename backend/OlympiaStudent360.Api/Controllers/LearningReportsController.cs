@@ -18,7 +18,7 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
 {
     private static readonly HashSet<string> ReportKeys =
     [
-        "missing-frequency", "homework-achievement", "reading-completion", "grading-coverage"
+        "missing-frequency", "homework-achievement", "reading-completion", "grading-coverage", "class-assessment"
     ];
 
     private const int MaximumPageSize = 1000;
@@ -34,36 +34,57 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
         var courses = await db.CanvasCourses.AsNoTracking()
             .Where(item => courseIds.Contains(item.CanvasCourseId))
             .OrderBy(item => item.Name)
-            .Select(item => new LearningCourseOption(item.CanvasCourseId, item.Name ?? item.CanvasCourseId.ToString()))
+            .Select(item => new { item.CanvasCourseId, item.Name, item.CanvasAccountId })
             .ToListAsync(cancellationToken);
+        var parents = await db.CanvasAccounts.AsNoTracking().ToDictionaryAsync(
+            item => item.CanvasAccountId, item => item.ParentAccountId, cancellationToken);
+        List<long> Ancestry(long? id)
+        {
+            var visited = new HashSet<long>();
+            while (id is { } accountId && visited.Add(accountId))
+                id = parents.GetValueOrDefault(accountId);
+            return visited.ToList();
+        }
         var assignmentGroups = await db.CanvasAssignments.AsNoTracking()
             .Where(item => courseIds.Contains(item.CanvasCourseId) &&
                 item.AssignmentGroupName != null && item.AssignmentGroupName != "")
-            .Select(item => item.AssignmentGroupName!)
-            .Distinct().OrderBy(item => item).ToListAsync(cancellationToken);
+            .Select(item => new { item.CanvasCourseId, Name = item.AssignmentGroupName! })
+            .Distinct().ToListAsync(cancellationToken);
+        var groupsByCourse = assignmentGroups.ToLookup(group => group.CanvasCourseId, group => group.Name);
+        var groups = assignmentGroups.Select(group => group.Name).Distinct().Order().ToList();
+        var courseOptions = courses.Select(course => new LearningCourseOption(course.CanvasCourseId,
+            course.Name ?? course.CanvasCourseId.ToString(), Ancestry(course.CanvasAccountId),
+            groupsByCourse[course.CanvasCourseId].Order().ToList())).ToList();
         var subaccounts = await CanvasReportFilters.VisibleSubaccounts(db, courseIds, cancellationToken);
-        var categories = CanvasReportFilters.AvailableCategoriesForGroups(assignmentGroups);
-        return Ok(new LearningReportOptions(courses, assignmentGroups, subaccounts,
-            categories));
+        var categories = groups.ToDictionary(group => group,
+            group => CanvasReportFilters.AvailableCategoriesForGroups([group]));
+        return Ok(new LearningReportOptions(courseOptions, groups, subaccounts,
+            CanvasReportFilters.AvailableCategoriesForGroups(groups), categories));
     }
 
     [HttpGet("assignments")]
     public async Task<ActionResult<List<LearningAssignmentOption>>> Assignments(
-        [FromQuery] long[] courseIds, [FromQuery] string? search, CancellationToken cancellationToken)
+        [FromQuery] long[] courseIds, [FromQuery] string? search, [FromQuery] string[] groups,
+        [FromQuery] long[] selectedIds, CancellationToken cancellationToken)
     {
         if (!access.Current.CanAccessAcademic) return Forbid();
-        if (courseIds.Length is 0 or > 100 || courseIds.Any(id => id <= 0)) return BadRequest();
+        if (courseIds.Length is 0 or > 100 || courseIds.Any(id => id <= 0) ||
+            groups.Length > 500 || selectedIds.Length > 200) return BadRequest();
         var visible = access.ApplyStudentScope(
             db.CanvasDashboardMetricAggregates.AsNoTracking(), item => item.Student);
         var query = db.CanvasAssignments.AsNoTracking()
             .WhereMatchesAnyValue(item => item.CanvasCourseId, courseIds)
             .Where(item => visible.Any(fact => fact.CanvasAssignmentId == item.CanvasAssignmentId));
+        if (groups.Length > 0)
+            query = query.WhereMatchesAny(item => item.AssignmentGroupName, groups);
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim()[..Math.Min(search.Trim().Length, 80)];
-            query = query.Where(item => item.Name != null && item.Name.Contains(term));
+            query = query.Where(item => selectedIds.Contains(item.CanvasAssignmentId) ||
+                item.Name != null && item.Name.Contains(term));
         }
-        return Ok(await query.OrderBy(item => item.Name).Take(1000)
+        return Ok(await query.OrderByDescending(item => selectedIds.Contains(item.CanvasAssignmentId))
+            .ThenBy(item => item.Name).ThenBy(item => item.CanvasAssignmentId).Take(1000)
             .Select(item => new LearningAssignmentOption(item.CanvasAssignmentId,
                 item.CanvasCourseId, item.Name ?? item.CanvasAssignmentId.ToString()))
             .ToListAsync(cancellationToken));
@@ -121,12 +142,16 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
         if (request.AssignmentIds.Count > 0)
             facts = facts.Where(item => item.CanvasAssignmentId != null)
                 .WhereMatchesAnyValue(item => item.CanvasAssignmentId!.Value, request.AssignmentIds);
-        if (request.ReportKey == "reading-completion" && request.AssignmentIds.Count == 0)
+        if ((request.ReportKey == "reading-completion" || request.ReportKey == "class-assessment" && category == "all") && request.AssignmentIds.Count == 0)
             return Ok(new LearningReportResult([], 0, true, "select_assignments", request.Page, pageSize));
 
         if (request.ReportKey == "grading-coverage")
             return Ok(await GradingCoverage(facts, request, pageSize, cancellationToken));
 
+        if (request.ReportKey == "class-assessment")
+            return Ok(await ClassAssessment(facts, request, pageSize, cancellationToken));
+
+        var byCourse = request.ReportKey == "missing-frequency";
         List<HomeworkSummarySubject>? summarySubjects = null;
         List<HomeworkSummaryClass>? classSummary = null;
         if (request.ReportKey == "homework-achievement")
@@ -156,7 +181,9 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             {
                 item.StudentProfileId, item.Student.FullName,
                 item.Student.SISUserId, item.Student.Homeroom,
-                Grade = item.Student.GradeLevel ?? item.Student.CanvasGradeLevel
+                Grade = item.Student.GradeLevel ?? item.Student.CanvasGradeLevel,
+                CourseId = byCourse ? (long?)item.CanvasCourseId : null,
+                Course = byCourse ? item.Course.Name : null
             })
             .Select(group => new
             {
@@ -165,6 +192,8 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
                 SisUserId = group.Key.SISUserId,
                 group.Key.Homeroom,
                 group.Key.Grade,
+                group.Key.CourseId,
+                group.Key.Course,
                 Submitted = group.Sum(item => item.MetricKey == CanvasDashboardAggregateService.AssignmentsSubmitted
                     ? item.ValueSum : 0),
                 Missing = group.Sum(item => item.MetricKey == CanvasDashboardAggregateService.AssignmentsMissing
@@ -183,10 +212,24 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             _ => grouped.Where(item => item.Submitted + item.Missing > 0 &&
                 item.Submitted * 100 >= request.MinCompletion * (item.Submitted + item.Missing))
         };
+        List<MissingClassCount>? missingSummary = null;
+        if (byCourse && !request.Export)
+        {
+            var counts = new Dictionary<(long? Id, string? Course, string? Grade, string? Homeroom), int>();
+            var qualifying = grouped.Select(item => new { item.CourseId, item.Course, item.Grade, item.Homeroom });
+            await foreach (var row in qualifying.AsAsyncEnumerable().WithCancellation(cancellationToken))
+            {
+                var key = (row.CourseId, row.Course, row.Grade, row.Homeroom);
+                counts[key] = counts.GetValueOrDefault(key) + 1;
+            }
+            missingSummary = counts.Select(item =>
+                    new MissingClassCount(item.Key.Course, item.Key.Grade, item.Key.Homeroom, item.Value))
+                .OrderBy(item => item.Grade).ThenBy(item => item.Homeroom).ThenBy(item => item.Course).ToList();
+        }
         var total = await grouped.CountAsync(cancellationToken);
         var pageNumber = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
         var page = await grouped.OrderBy(item => item.Grade).ThenBy(item => item.Homeroom)
-            .ThenBy(item => item.Name).ThenBy(item => item.StudentId)
+            .ThenBy(item => item.CourseId).ThenBy(item => item.Name).ThenBy(item => item.StudentId)
             .Skip((pageNumber - 1) * pageSize).Take(pageSize).ToListAsync(cancellationToken);
         var rows = page.Select(item =>
         {
@@ -195,9 +238,9 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             var completion = expected > 0 ? item.Submitted / expected * 100 : (double?)null;
             return new LearningReportRow(item.StudentId, item.SisUserId, item.Name,
                 item.Grade, item.Homeroom, (int)item.Missing, (int)item.Submitted,
-                0, Round(score), Round(completion), "review");
+                0, Round(score), Round(completion), "review", item.Course);
         }).ToList();
-        return Ok(new LearningReportResult(rows, total, true, null, pageNumber, pageSize, summarySubjects, classSummary));
+        return Ok(new LearningReportResult(rows, total, true, null, pageNumber, pageSize, summarySubjects, classSummary, missingSummary));
     }
 
     private static async Task<LearningReportResult> GradingCoverage(
@@ -207,6 +250,7 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
     {
         var grouped = facts.Where(item =>
                 item.MetricKey == CanvasDashboardAggregateService.AssignmentsSubmitted ||
+                item.MetricKey == CanvasDashboardAggregateService.AssignmentsGraded ||
                 item.MetricKey == CanvasDashboardAggregateService.SubmittedAssignmentsGraded)
             .GroupBy(item => new { item.CanvasCourseId, item.Course.Name })
             .Select(group => new
@@ -216,6 +260,8 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
                 Submitted = group.Sum(item => item.MetricKey == CanvasDashboardAggregateService.AssignmentsSubmitted
                     ? item.ValueSum : 0),
                 Graded = group.Sum(item => item.MetricKey == CanvasDashboardAggregateService.SubmittedAssignmentsGraded
+                    ? item.ValueSum : 0),
+                AllGraded = group.Sum(item => item.MetricKey == CanvasDashboardAggregateService.AssignmentsGraded
                     ? item.ValueSum : 0)
             });
         var total = await grouped.CountAsync(cancellationToken);
@@ -227,9 +273,40 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             var rate = item.Submitted > 0 ? item.Graded / item.Submitted * 100 : (double?)null;
             return new LearningReportRow(null, null, item.Name ?? item.CanvasCourseId.ToString(), null, null, 0,
                 (int)item.Submitted, (int)item.Graded, null, Round(rate),
-                rate >= request.MinCompletion ? "green" : "review");
+                rate >= request.MinCompletion ? "green" : "review", OfflineGraded: (int)Math.Max(0, item.AllGraded - item.Graded));
         }).ToList();
         return new LearningReportResult(rows, total, true, null, pageNumber, pageSize);
+    }
+
+    private static async Task<LearningReportResult> ClassAssessment(
+        IQueryable<CanvasDashboardMetricAggregate> facts, LearningReportQuery request, int pageSize, CancellationToken ct)
+    {
+        var groups = facts.Where(item => item.MetricKey == CanvasDashboardAggregateService.SubmissionScoreAverage &&
+                item.Student.Homeroom != null)
+            .GroupBy(item => new
+            {
+                item.Student.Homeroom, Grade = item.Student.GradeLevel ?? item.Student.CanvasGradeLevel,
+                item.CanvasCourseId, item.Course.Name
+            })
+            .Select(group => new
+            {
+                group.Key.Homeroom, group.Key.Grade, group.Key.CanvasCourseId, group.Key.Name,
+                ScoreSum = group.Sum(item => item.ValueSum), Samples = group.Sum(item => item.SampleCount),
+                Students = group.Select(item => item.StudentProfileId).Distinct().Count()
+            })
+            .Where(row => row.Samples > 0);
+        var total = await groups.CountAsync(ct);
+        var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(total / (double)pageSize)));
+        var result = await groups.OrderBy(row => row.Grade).ThenBy(row => row.Homeroom)
+            .ThenBy(row => row.CanvasCourseId).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
+        return new LearningReportResult(result.Select(row =>
+        {
+            var score = row.ScoreSum / row.Samples;
+            return new LearningReportRow(null, null, row.Name ?? row.CanvasCourseId.ToString(), row.Grade,
+                row.Homeroom, 0, 0, 0, Round(score), null,
+                score >= request.MinScore ? "green" : score >= request.MinCompletion ? "amber" : "red",
+                ScoredStudents: row.Students);
+        }).ToList(), total, true, null, page, pageSize);
     }
 
     private static double? Round(double? value) => value.HasValue ? Math.Round(value.Value, 1) : null;
@@ -260,6 +337,8 @@ public sealed class LearningReportsController(AppDbContext db, UserAccessService
             return "Unknown assessment category.";
         if (query.DetailSubjectId is <= 0 || query.Grade != null && TeacherGradeLevels.Canonical(query.Grade) == null || query.Homeroom?.Length > 100)
             return "Invalid class or subject selection.";
+        if (query.ReportKey == "class-assessment" && query.MinCompletion > query.MinScore)
+            return "The amber threshold must be at most the green threshold.";
         if (query.MaxMissing is < 0 or > 1000 || query.MinScore is < 0 or > 100 ||
             query.MinCompletion is < 0 or > 100)
             return "Invalid report thresholds.";
@@ -293,14 +372,15 @@ public sealed record LearningReportQuery
     public string? Homeroom { get; init; }
 }
 
-public sealed record LearningCourseOption(long Id, string Name);
+public sealed record LearningCourseOption(long Id, string Name, List<long> AccountIds, List<string> Groups);
 public sealed record LearningAssignmentOption(long Id, long CourseId, string Name);
 public sealed record LearningReportOptions(List<LearningCourseOption> Courses,
     List<string> AssignmentGroups, List<CanvasReportSubaccountOption> Subaccounts,
-    List<string> AssessmentCategories);
+    List<string> AssessmentCategories, Dictionary<string, List<string>> GroupCategories);
 public sealed record LearningReportRow(int? StudentId, string? SisUserId, string Name,
     string? Grade, string? Homeroom, int Missing, int Submitted, int Graded,
-    double? Score, double? Rate, string Status);
+    double? Score, double? Rate, string Status, string? Course = null, int OfflineGraded = 0, int ScoredStudents = 0);
+public sealed record MissingClassCount(string? Course, string? Grade, string? Homeroom, int Students);
 public sealed record LearningReportResult(List<LearningReportRow> Rows, int TotalCount,
     bool AggregateAvailable, string? Notice, int Page, int PageSize,
-    List<HomeworkSummarySubject>? SummarySubjects = null, List<HomeworkSummaryClass>? ClassSummary = null);
+    List<HomeworkSummarySubject>? SummarySubjects = null, List<HomeworkSummaryClass>? ClassSummary = null, List<MissingClassCount>? MissingSummary = null);
