@@ -95,6 +95,13 @@
       </article>
     </div>
 
+    @if (operations.error()) {
+      <div class="notice" role="alert">
+        <p>{{ t('operationsLoadError') }}</p>
+        <button type="button" class="action" (click)="operations.reload()">{{ t('retry') }}</button>
+      </div>
+    } @else if (operations.hasValue()) {
+    @let operational = operations.value();
     <div class="operations-grid">
       <section class="panel" aria-labelledby="school-overview-clinic">
         <div class="panel-heading">
@@ -106,7 +113,7 @@
             </a>
           }
         </div>
-        @if (report.clinic; as clinic) {
+        @if (operational.clinic; as clinic) {
           <dl class="operations-totals">
             <div><dt>{{ t('clinicVisits') }}</dt><dd>{{ clinic.visits | number }}</dd></div>
             <div><dt>{{ t('clinicStudents') }}</dt><dd>{{ clinic.students | number }}</dd></div>
@@ -153,11 +160,11 @@
             </a>
           }
         </div>
-        @let trips = report.transport?.trips;
+        @let trips = operational.transport.trips;
         <dl class="operations-totals">
           <div><dt>{{ t('busTrips') }}</dt><dd>{{ (trips?.totalTrips | number) ?? '—' }}</dd></div>
           <div><dt>{{ t('busStudents') }}</dt><dd>{{ (trips?.distinctStudents | number) ?? '—' }}</dd></div>
-          <div><dt>{{ t('busExceptions') }}</dt><dd>{{ (report.transport?.exceptions | number) ?? '—' }}</dd></div>
+          <div><dt>{{ t('busExceptions') }}</dt><dd>{{ (operational.transport.exceptions | number) ?? '—' }}</dd></div>
         </dl>
         @if (trips) {
           <p class="operations-note">{{ t('busPickUps') }} {{ trips.pickUps | number }} · {{ t('busDropOffs') }} {{ trips.dropOffs | number }}</p>
@@ -193,6 +200,9 @@
         }
       </section>
     </div>
+    } @else {
+      <p class="notice" role="status">{{ t('operationsLoading') }}</p>
+    }
 
     @if (isBoard()) {
       <section class="panel" aria-labelledby="school-overview-levels">
@@ -284,6 +294,15 @@
             </tbody>
           </table>
         </div>
+        @if (subjectTotal() > pageSize) {
+          <div class="paging">
+            <button type="button" class="action" [disabled]="subjectPage() === 1"
+              (click)="subjectPage.set(subjectPage() - 1)">{{ t('previous') }}</button>
+            <span aria-live="polite">{{ (subjectPage() - 1) * pageSize + 1 }}–{{ (subjectPage() - 1) * pageSize + subjectRows().length }} / {{ subjectTotal() }}</span>
+            <button type="button" class="action" [disabled]="subjectPage() * pageSize >= subjectTotal()"
+              (click)="subjectPage.set(subjectPage() + 1)">{{ t('next') }}</button>
+          </div>
+        }
       </section>
     }
 
@@ -357,7 +376,7 @@
                   <th scope="col">{{ t('risk') }}</th><th scope="col">{{ t('support') }}</th>
                 </tr></thead>
                 <tbody>
-                  @for (student of studentRows(); track student.id) {
+                  @for (student of detail.students; track student.id) {
                     <tr>
                       <th scope="row"><a class="drill-link" [routerLink]="['/students', student.id]" (click)="closeDetail()">{{ student.name }}</a></th>
                       <td>{{ student.homeroom }}</td><td>{{ t(student.risk === 'High' ? 'highRisk' : 'mediumRisk') }}</td>
@@ -367,13 +386,13 @@
                 </tbody>
               </table>
             </div>
-            @if (detail.students.length > studentPageSize) {
+            @if (detail.studentTotal > detail.studentPageSize) {
               <div class="paging">
-                <button type="button" class="action" [disabled]="studentPage() === 1"
-                  (click)="studentPage.set(studentPage() - 1)">{{ t('previous') }}</button>
-                <span>{{ studentPage() * studentPageSize - studentPageSize + 1 }}–{{ (studentPage() - 1) * studentPageSize + studentRows().length }} / {{ detail.students.length }}</span>
-                <button type="button" class="action" [disabled]="studentPage() * studentPageSize >= detail.students.length"
-                  (click)="studentPage.set(studentPage() + 1)">{{ t('next') }}</button>
+                <button type="button" class="action" [disabled]="detail.studentPage === 1"
+                  (click)="studentPage.set(detail.studentPage - 1)">{{ t('previous') }}</button>
+                <span>{{ (detail.studentPage - 1) * detail.studentPageSize + 1 }}–{{ (detail.studentPage - 1) * detail.studentPageSize + detail.students.length }} / {{ detail.studentTotal }}</span>
+                <button type="button" class="action" [disabled]="detail.studentPage * detail.studentPageSize >= detail.studentTotal"
+                  (click)="studentPage.set(detail.studentPage + 1)">{{ t('next') }}</button>
               </div>
             }
           }

@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using OlympiaStudent360.Api.Core.DTOs;
 using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Core.Services;
@@ -14,36 +15,25 @@ namespace OlympiaStudent360.Api.Controllers;
 [Authorize(Roles = "Admin,SchoolAdministration")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 [Route("api/reports/school-overview")]
-public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
+public sealed class SchoolOverviewController(AppDbContext db, IMemoryCache? cache = null) : ControllerBase
 {
     private const string Unassigned = "—";
     private const decimal PrimaryBenchmark = 50;
     private const int OperationsBreakdownLimit = 5;
+    private IMemoryCache? SchoolWideCache => db.RestrictAcademicSubjects ? null : cache;
 
     [HttpGet]
     public async Task<ActionResult<SchoolOverview>> Summary(string? year = null, string term = "all", string view = "school",
-        CancellationToken ct = default)
+        CancellationToken ct = default, bool includeOperations = true)
     {
         if (!ValidPeriod(year, term) || view is not ("school" or "bod")) return BadRequest();
         var board = view == "bod";
         var currentYear = DashboardPeriodNormalizer.AcademicYear(DateTime.UtcNow);
-        var sisYears = await PrimaryYears(ct);
-        var operationsMonths = await db.ImportedReportAggregates.AsNoTracking()
-            .Where(row => row.Source == "student-health-visits" || row.Source == "sis-bus-attendance" ||
-                row.Source == "student-bus-attendance")
-            .Select(row => new { row.EventDay.Year, row.EventDay.Month }).Distinct().ToListAsync(ct);
-        var years = (await db.AcademicPeriods.AsNoTracking().Select(row => row.AcademicYear).Distinct().ToListAsync(ct))
-            .Concat(await db.CanvasDashboardMetricAggregates.AsNoTracking()
-                .Where(row => row.MetricKey == CanvasDashboardAggregateService.FinalScoreAverage)
-                .Select(row => row.AcademicYear).Distinct().ToListAsync(ct))
-            .Concat(sisYears.Values).Concat(operationsMonths.Select(month =>
-                DashboardPeriodNormalizer.AcademicYear(new DateTime(month.Year, month.Month, 1))))
-            .Append(currentYear).Select(DashboardPeriodNormalizer.AcademicYear)
-            .Where(DashboardPeriodNormalizer.IsAcademicYear).Distinct().OrderDescending().ToArray();
+        var (years, sisYears) = await ReadPeriods(currentYear, ct);
         year = year is null ? currentYear : DashboardPeriodNormalizer.AcademicYear(year);
         if (!years.Contains(year)) years = [year, .. years];
 
-        var data = await Load(year, term, sisYears, ct);
+        var data = await Load(year, term, ct, sisYears);
         var grades = data.Academics.Select(row => row.Grade).Concat(data.Safety.Keys)
             .Concat(data.IsCurrent ? data.Roster.Values.Select(row => row.Grade) : [])
             .Distinct().OrderBy(GradeOrder).ThenBy(value => value);
@@ -57,12 +47,53 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
                 group.First().Subject!, group.Key.Source, Attainment(group).FirstOrDefault()?.Rate, OnTime(group))).ToArray();
 
         var levels = board ? SchoolLevels(data) : [];
-        var (start, end) = DashboardPeriodNormalizer.PeriodRange(year, term);
-        var clinic = data.ImportedReady ? await ReadClinic(start, end, board, ct) : null;
-        var transport = await ReadTransport(start, end, board, data.ImportedReady, ct);
+        var operations = includeOperations ? await ReadOperations(year, term, board, ct) : null;
         return Ok(new SchoolOverview(year, term, years, data.CanvasBenchmark, PrimaryBenchmark, data.CanvasAsOf,
             await DashboardSyncFreshness.LatestSuccessfulSisAtUtcAsync(db, ct), data.RiskAsOf,
-            Measures(data), gradeRows, subjects, levels, clinic, transport));
+            Measures(data), gradeRows, subjects, levels, operations?.Clinic, operations?.Transport ?? new(null, null)));
+    }
+
+    private async Task<OverviewPeriods> ReadPeriods(string currentYear, CancellationToken ct)
+    {
+        var key = $"school-overview-periods:{currentYear}";
+        if (SchoolWideCache?.TryGetValue<OverviewPeriods>(key, out var cached) == true && cached != null) return cached;
+
+        var sisYears = await PrimaryYears(ct);
+        var operationsYears = await db.ImportedReportAggregates.AsNoTracking()
+            .Where(row => row.Source == "student-health-visits" || row.Source == "sis-bus-attendance" ||
+                row.Source == "student-bus-attendance")
+            .Select(row => row.EventDay.Month >= DashboardPeriodNormalizer.SchoolYearStartMonth
+                ? row.EventDay.Year : row.EventDay.Year - 1)
+            .Distinct().ToListAsync(ct);
+        var years = (await db.AcademicPeriods.AsNoTracking().Select(row => row.AcademicYear).Distinct().ToListAsync(ct))
+            .Concat(await db.CanvasDashboardMetricAggregates.AsNoTracking()
+                .Where(row => row.MetricKey == CanvasDashboardAggregateService.FinalScoreAverage)
+                .Select(row => row.AcademicYear).Distinct().ToListAsync(ct))
+            .Concat(sisYears.Values).Concat(operationsYears.Select(year => $"{year:D4}-{year + 1:D4}"))
+            .Append(currentYear).Select(DashboardPeriodNormalizer.AcademicYear)
+            .Where(DashboardPeriodNormalizer.IsAcademicYear).Distinct().OrderDescending().ToArray();
+        var result = new OverviewPeriods(years, sisYears);
+        SchoolWideCache?.Set(key, result, AppMemoryCache.Entry(TimeSpan.FromSeconds(30)));
+        return result;
+    }
+
+    [HttpGet("operations")]
+    public async Task<ActionResult<SchoolOverviewOperations>> Operations(string? year = null, string term = "all",
+        string view = "school", CancellationToken ct = default)
+    {
+        if (!ValidPeriod(year, term) || view is not ("school" or "bod")) return BadRequest();
+        year = year is null ? DashboardPeriodNormalizer.AcademicYear(DateTime.UtcNow) : DashboardPeriodNormalizer.AcademicYear(year);
+        return Ok(await ReadOperations(year, term, view == "bod", ct));
+    }
+
+    private async Task<SchoolOverviewOperations> ReadOperations(string year, string term, bool board, CancellationToken ct)
+    {
+        var schema = await db.ImportedReportBuilds.AsNoTracking().MaxAsync(row => (int?)row.SchemaVersion, ct);
+        if (schema == null) return new(null, new(null, null));
+        var (start, end) = DashboardPeriodNormalizer.PeriodRange(year, term);
+        var clinic = await ReadClinic(start, end, board, ct);
+        var transport = await ReadTransport(start, end, board, schema.Value, ct);
+        return new(clinic, transport);
     }
 
     private async Task<SchoolOverviewClinic> ReadClinic(DateTime start, DateTime end, bool board, CancellationToken ct)
@@ -89,14 +120,12 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
     }
 
     private async Task<SchoolOverviewTransport> ReadTransport(DateTime start, DateTime end, bool board,
-        bool importedReady, CancellationToken ct)
+        int importedSchema, CancellationToken ct)
     {
-        if (!importedReady) return new(null, null);
         var exceptions = await OperationsFacts("student-bus-attendance", start, end)
             .SumAsync(row => (int?)row.RecordCount, ct) ?? 0;
-        var tripsReady = await SisBusAttendanceController.SourceAvailableAsync(db, ct) &&
-            await db.ImportedReportBuilds.AsNoTracking()
-                .AnyAsync(row => row.SchemaVersion >= ReportRefreshPlan.ImportedSchemaVersion, ct);
+        var tripsReady = importedSchema >= ReportRefreshPlan.ImportedSchemaVersion &&
+            await SisBusAttendanceController.SourceAvailableAsync(db, ct);
         var trips = tripsReady ? await SisBusAttendanceController.SummarizeAsync(
             OperationsFacts("sis-bus-attendance", start, end), "route", board ? 0 : OperationsBreakdownLimit, ct) : null;
         return new SchoolOverviewTransport(trips, exceptions);
@@ -108,12 +137,13 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
 
     [HttpGet("detail")]
     public async Task<ActionResult<SchoolOverviewDetail>> Detail(string year, string term, string grade,
-        string? subject = null, CancellationToken ct = default)
+        string? subject = null, CancellationToken ct = default, int studentPage = 1, int studentPageSize = 20)
     {
-        if (!ValidPeriod(year, term) || string.IsNullOrWhiteSpace(grade) || grade.Length > 50 || subject?.Length > 160)
+        if (!ValidPeriod(year, term) || string.IsNullOrWhiteSpace(grade) || grade.Length > 50 || subject?.Length > 160 ||
+            studentPage < 1 || studentPageSize is < 1 or > 100)
             return BadRequest();
 
-        var data = await Load(DashboardPeriodNormalizer.AcademicYear(year), term, await PrimaryYears(ct), ct);
+        var data = await Load(DashboardPeriodNormalizer.AcademicYear(year), term, ct);
         var academics = data.Academics.Where(row => row.Grade == grade && (subject == null || row.SubjectKey == subject))
             .ToArray();
         var roster = data.Roster.Values.Where(row => row.Grade == grade).ToArray();
@@ -131,22 +161,30 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
                     flagged?.Count(row => data.WithSupport.Contains(row.Id)));
             }).ToArray();
 
+        var ids = subject == null && data.RiskAsOf != null
+            ? roster.Where(row => data.Flags.ContainsKey(row.Id)).Select(row => row.Id).ToArray()
+            : [];
+        studentPage = Math.Min(studentPage, Math.Max(1, (ids.Length + studentPageSize - 1) / studentPageSize));
         var students = Array.Empty<SchoolOverviewStudent>();
-        if (subject == null && data.RiskAsOf != null)
+        if (ids.Length > 0)
         {
-            var ids = roster.Where(row => data.Flags.ContainsKey(row.Id)).Select(row => row.Id).ToArray();
             var names = await db.StudentProfiles.AsNoTracking().WhereMatchesAnyValue(row => row.Id, ids)
                 .OrderBy(row => row.FullName).ThenBy(row => row.Id)
+                .Skip((studentPage - 1) * studentPageSize).Take(studentPageSize)
                 .Select(row => new { row.Id, row.FullName }).ToListAsync(ct);
             students = names.Select(row => new SchoolOverviewStudent(row.Id, row.FullName,
                 data.Roster[row.Id].Homeroom, data.Flags[row.Id], data.WithSupport.Contains(row.Id))).ToArray();
         }
-        return Ok(new SchoolOverviewDetail(homerooms, students));
+        return Ok(new SchoolOverviewDetail(homerooms, students, ids.Length, studentPage, studentPageSize));
     }
 
-    private async Task<OverviewData> Load(string year, string term, Dictionary<string, string> sisYears,
-        CancellationToken ct)
+    private async Task<OverviewData> Load(string year, string term, CancellationToken ct,
+        Dictionary<string, string>? sisYears = null)
     {
+        // Reuse the school-wide period snapshot briefly for drill-downs and student paging.
+        var key = $"school-overview:{year}:{term}";
+        if (SchoolWideCache?.TryGetValue<OverviewData>(key, out var cached) == true && cached != null) return cached;
+
         var now = DateTime.UtcNow;
         var current = year == DashboardPeriodNormalizer.AcademicYear(now);
         var (start, end) = DashboardPeriodNormalizer.PeriodRange(year, term);
@@ -162,7 +200,7 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
             ? Utc(await db.CanvasDashboardAggregateBuilds.AsNoTracking().MaxAsync(row => (DateTime?)row.CompletedAtUtc, ct))
             : null;
 
-        var academic = await ReadPrimary(year, term, sisYears, ct);
+        var academic = await ReadPrimary(year, term, sisYears ?? await PrimaryYears(ct), ct);
         if (canvasAsOf != null)
             academic.AddRange(await ReadCanvas(year, term, threshold, roster, current, ct));
 
@@ -195,8 +233,15 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
                 .Select(row => row.StudentProfileId).Distinct().ToListAsync(ct)).ToHashSet();
         }
 
-        return new OverviewData(current, roster, academic, threshold, canvasAsOf, riskAsOf, importedReady,
+        var cohorts = academic.GroupBy(row => new { row.Grade, row.Homeroom, row.SubjectKey, row.Subject, row.Source })
+            .Select(group => new AcademicCohort(group.Key.Grade, group.Key.Homeroom, group.Key.SubjectKey,
+                group.Key.Subject, group.Key.Source, group.Count(row => row.Meets == true),
+                group.Count(row => row.Meets.HasValue), group.Sum(row => row.OnTime), group.Sum(row => row.Submitted)))
+            .ToArray();
+        var result = new OverviewData(current, roster, cohorts, threshold, canvasAsOf, riskAsOf, importedReady,
             safety, flags, withSupport);
+        SchoolWideCache?.Set(key, result, AppMemoryCache.Entry(TimeSpan.FromSeconds(30), size: 12));
+        return result;
     }
 
     private async Task<List<AcademicResult>> ReadCanvas(string year, string term, decimal threshold,
@@ -234,13 +279,13 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
         }).ToList();
     }
 
-    private IQueryable<SisWarehouseRecord> PrimaryMarks() => db.SisWarehouseRecords.AsNoTracking()
+    private static IQueryable<SisWarehouseRecord> PrimaryMarks(IQueryable<SisWarehouseRecord> source) => source.AsNoTracking()
         .Where(row => row.Endpoint == SisEndpoints.Gradebooks && !row.IsDeleted && row.SchoolYearId != null &&
             (row.RecordType == "1" || row.RecordType == "2" || row.RecordType == "3" || row.RecordType == "4"));
 
     private async Task<Dictionary<string, string>> PrimaryYears(CancellationToken ct)
     {
-        var samples = PrimaryMarks().GroupBy(row => row.SchoolYearId)
+        var samples = PrimaryMarks(db.SisWarehouseRecords).GroupBy(row => row.SchoolYearId)
             .Select(group => group.Min(row => row.Id));
         var years = await db.SisWarehouseRecords.AsNoTracking().Where(row => samples.Contains(row.Id))
             .Select(row => new { YearId = row.SchoolYearId!, row.PayloadJson }).ToListAsync(ct);
@@ -256,7 +301,16 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
     {
         var ids = sisYears.Where(pair => pair.Value == year).Select(pair => pair.Key).ToArray();
         if (ids.Length == 0) return [];
-        var documents = PrimaryMarks().WhereMatchesAny(row => row.SchoolYearId, ids)
+        // The warehouse keeps all assessment cells as JSON. Only published final stages
+        // contribute here, so filter those in MySQL before transferring their documents.
+        var finalMarks = db.SisWarehouseRecords.FromSql($"""
+            SELECT * FROM `SisWarehouseRecords`
+            WHERE CAST(TRIM(JSON_UNQUOTE(JSON_EXTRACT(`PayloadJson`, '$.stage'))) AS BINARY) IN ('FINAL', 'FULL')
+              AND (CAST(TRIM(JSON_UNQUOTE(JSON_EXTRACT(`PayloadJson`, '$.semester'))) AS BINARY) = 'SEMESTER_1' AND {term} <> 'hk2'
+                OR CAST(TRIM(JSON_UNQUOTE(JSON_EXTRACT(`PayloadJson`, '$.semester'))) AS BINARY) = 'SEMESTER_2' AND {term} <> 'hk1'
+                OR CAST(TRIM(JSON_UNQUOTE(JSON_EXTRACT(`PayloadJson`, '$.semester'))) AS BINARY) = 'FULL_YEAR' AND {term} = 'all')
+            """);
+        var documents = PrimaryMarks(finalMarks).WhereMatchesAny(row => row.SchoolYearId, ids)
             .Select(row => new { row.RecordType, row.PayloadJson, row.StudentUserId });
         var marks = new List<(string Student, int Period, AcademicResult Result)>();
         await foreach (var row in documents.AsAsyncEnumerable().WithCancellation(ct))
@@ -313,17 +367,17 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
                 Attainment(byLevel[level]), OnTime(byLevel[level]))).ToArray();
     }
 
-    private static SchoolOverviewAttainment[] Attainment(IEnumerable<AcademicResult> rows) => rows
-        .Where(row => row.Meets.HasValue).GroupBy(row => new
+    private static SchoolOverviewAttainment[] Attainment(IEnumerable<AcademicCohort> rows) => rows
+        .Where(row => row.Scored > 0).GroupBy(row => new
         {
             row.Source,
             Level = SchoolLevel(row.Grade)
         }).Select(group => new SchoolOverviewAttainment(group.Key.Source, group.Key.Level,
-            new SchoolOverviewRate(group.Count(row => row.Meets == true), group.Count())))
+            new SchoolOverviewRate(group.Sum(row => row.Met), group.Sum(row => row.Scored))))
         .OrderBy(row => row.Source == "sis" ? 0 : 1)
         .ThenBy(row => row.Level switch { "primary" => 0, "middle" => 1, "high" => 2, _ => 3 }).ToArray();
 
-    private static SchoolOverviewRate? OnTime(IEnumerable<AcademicResult> rows)
+    private static SchoolOverviewRate? OnTime(IEnumerable<AcademicCohort> rows)
     {
         var submitted = rows.Sum(row => row.Submitted);
         return submitted == 0 ? null : new SchoolOverviewRate(rows.Sum(row => row.OnTime), submitted);
@@ -343,7 +397,10 @@ public sealed class SchoolOverviewController(AppDbContext db) : ControllerBase
     private sealed record RosterMember(int Id, string Grade, string Homeroom);
     private sealed record AcademicResult(string Grade, string Homeroom, string? SubjectKey, string? Subject,
         string Source, bool? Meets, int OnTime, int Submitted);
-    private sealed record OverviewData(bool IsCurrent, Dictionary<int, RosterMember> Roster, List<AcademicResult> Academics,
+    private sealed record AcademicCohort(string Grade, string Homeroom, string? SubjectKey, string? Subject,
+        string Source, int Met, int Scored, int OnTime, int Submitted);
+    private sealed record OverviewPeriods(string[] Years, Dictionary<string, string> SisYears);
+    private sealed record OverviewData(bool IsCurrent, Dictionary<int, RosterMember> Roster, AcademicCohort[] Academics,
         decimal CanvasBenchmark, DateTime? CanvasAsOf, DateTime? RiskAsOf, bool ImportedReady,
         Dictionary<string, int> Safety, Dictionary<int, string> Flags, HashSet<int> WithSupport);
 }
@@ -359,6 +416,7 @@ public sealed record SchoolOverviewLevel(string Level, int? Enrolled, SchoolOver
 public sealed record SchoolOverviewClinicGrade(string Grade, int Visits, int Injuries);
 public sealed record SchoolOverviewClinic(int Visits, int Students, int Injuries, SchoolOverviewClinicGrade[] ByGrade);
 public sealed record SchoolOverviewTransport(SisBusSummary? Trips, int? Exceptions);
+public sealed record SchoolOverviewOperations(SchoolOverviewClinic? Clinic, SchoolOverviewTransport Transport);
 public sealed record SchoolOverview(string Year, string Term, string[] Years, decimal CanvasBenchmark, decimal PrimaryBenchmark,
     DateTime? CanvasAsOf, DateTime? SisAsOf, DateTime? RiskAsOf, SchoolOverviewMeasures Headlines,
     SchoolOverviewGrade[] Grades, SchoolOverviewSubject[] Subjects, SchoolOverviewLevel[] Levels,
@@ -366,4 +424,5 @@ public sealed record SchoolOverview(string Year, string Term, string[] Years, de
 public sealed record SchoolOverviewHomeroom(string Homeroom, int? Enrolled, SchoolOverviewAttainment[] Attainment,
     SchoolOverviewRate? OnTime, int? Flagged, int? WithSupport);
 public sealed record SchoolOverviewStudent(int Id, string Name, string Homeroom, string Risk, bool WithSupport);
-public sealed record SchoolOverviewDetail(SchoolOverviewHomeroom[] Homerooms, SchoolOverviewStudent[] Students);
+public sealed record SchoolOverviewDetail(SchoolOverviewHomeroom[] Homerooms, SchoolOverviewStudent[] Students,
+    int StudentTotal, int StudentPage, int StudentPageSize);

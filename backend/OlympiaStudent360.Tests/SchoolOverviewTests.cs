@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using OlympiaStudent360.Api.Controllers;
 using OlympiaStudent360.Api.Core.Entities;
@@ -17,7 +18,7 @@ namespace OlympiaStudent360.Tests;
 public sealed partial class MySqlResilienceTests
 {
     [Fact]
-    public async Task SchoolOverviewSummaryAndDetailRequireAnExplicitLeadershipRole()
+    public async Task SchoolOverviewEndpointsRequireAnExplicitLeadershipRole()
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
@@ -35,6 +36,7 @@ public sealed partial class MySqlResilienceTests
         using var client = app.GetTestClient();
 
         foreach (var path in new[] { "/api/reports/school-overview?year=invalid",
+            "/api/reports/school-overview/operations?year=invalid",
             "/api/reports/school-overview/detail?year=invalid&term=all&grade=5" })
         {
             using var anonymous = await client.GetAsync(path);
@@ -80,14 +82,8 @@ public sealed partial class MySqlResilienceTests
         db.CanvasCourses.Add(math);
         await db.SaveChangesAsync();
 
-        var mark = JsonSerializer.SerializeToNode(SisGradebookFixtures.Cell("501", 4, letter: "H"))!;
-        mark["school_year"]!["name"] = JsonValue.Create(year);
-        db.SisWarehouseRecords.Add(new SisWarehouseRecord
-        {
-            SourceKey = "test", Endpoint = "gradebooks", RecordKey = "501", SourceId = "501",
-            SchoolYearId = "277", StudentUserId = primary.SchoolOnlineUserId, RecordType = "4",
-            PayloadJson = mark.ToJsonString(), LastSeenScanId = "test"
-        });
+        db.SisWarehouseRecords.AddRange(PrimaryMark("501", "SEMESTER_1", "FINAL", "C"),
+            PrimaryMark("502", "SEMESTER_2", "FINAL", "H"), PrimaryMark("503", "SEMESTER_2", "REGULAR", "C"));
         db.CanvasDashboardAggregateBuilds.Add(new CanvasDashboardAggregateBuild { SchemaVersion = 7, CompletedAtUtc = now });
         db.ImportedReportBuilds.Add(new ImportedReportBuild { SchemaVersion = 1, CompletedAtUtc = now });
         db.CanvasLeadershipReportAggregates.AddRange(
@@ -101,7 +97,8 @@ public sealed partial class MySqlResilienceTests
             Safety("An toàn_Old", 5, start.AddDays(-1)));
         await db.SaveChangesAsync();
 
-        var controller = new SchoolOverviewController(db);
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var controller = new SchoolOverviewController(db, cache);
         var school = Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>((await controller.Summary(year)).Result).Value);
         var board = Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>(
             (await controller.Summary(year, view: "bod")).Result).Value);
@@ -112,6 +109,9 @@ public sealed partial class MySqlResilienceTests
         Assert.Equal(2, school.Headlines.Safety);
         Assert.Equal(new SchoolOverviewAttainment("sis", "primary", new(1, 1)), school.Headlines.Attainment[0]);
         Assert.Equal(new SchoolOverviewAttainment("canvas", "middle", new(1, 2)), school.Headlines.Attainment[1]);
+        var firstTerm = Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>(
+            (await controller.Summary(year, term: "hk1")).Result).Value);
+        Assert.Equal(new SchoolOverviewAttainment("sis", "primary", new(0, 1)), firstTerm.Headlines.Attainment[0]);
         Assert.Equal(JsonSerializer.Serialize(school.Headlines), JsonSerializer.Serialize(board.Headlines));
         Assert.Empty(board.Grades);
         Assert.Empty(board.Subjects);
@@ -123,6 +123,7 @@ public sealed partial class MySqlResilienceTests
         var grade = await Detail("5");
         Assert.Equal(school.Headlines.Flagged, grade.Homerooms.Sum(row => row.Flagged));
         Assert.Equal(flagged.FullName, Assert.Single(grade.Students).Name);
+        Assert.Equal(1, grade.StudentTotal);
         var subject = await Detail("5", mathRow.Key);
         Assert.Equal(2, subject.Homerooms.Length);
         Assert.Empty(subject.Students);
@@ -134,9 +135,29 @@ public sealed partial class MySqlResilienceTests
         Assert.Null(historical.Headlines.Support);
         Assert.Equal(5, historical.Headlines.Safety);
 
+        db.RestrictAcademicSubjects = true;
+        var restricted = Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>(
+            (await controller.Summary(year)).Result).Value);
+        Assert.Empty(restricted.Headlines.Attainment);
+        Assert.Empty(restricted.Subjects);
+
         async Task<SchoolOverviewDetail> Detail(string grade, string? subject = null) =>
             Assert.IsType<SchoolOverviewDetail>(Assert.IsType<OkObjectResult>(
                 (await controller.Detail(year, "all", grade, subject)).Result).Value);
+
+        SisWarehouseRecord PrimaryMark(string id, string semester, string stage, string letter)
+        {
+            var mark = JsonSerializer.SerializeToNode(SisGradebookFixtures.Cell(id, 4, letter: letter))!;
+            mark["school_year"]!["name"] = JsonValue.Create(year);
+            mark["semester"] = semester;
+            mark["stage"] = stage;
+            return new SisWarehouseRecord
+            {
+                SourceKey = "test", Endpoint = "gradebooks", RecordKey = id, SourceId = id,
+                SchoolYearId = "277", StudentUserId = primary.SchoolOnlineUserId, RecordType = "4",
+                PayloadJson = mark.ToJsonString(), LastSeenScanId = "test"
+            };
+        }
 
         CanvasLeadershipReportAggregate CanvasFact(StudentProfile student, bool isFinal, double score = 0,
             int submitted = 0, int late = 0) => new()
@@ -222,6 +243,16 @@ public sealed partial class MySqlResilienceTests
         Assert.Empty(board.Transport.Trips.Distribution);
         Assert.DoesNotContain("First fixture", JsonSerializer.Serialize(board));
 
+        var summaryOnly = Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>(
+            (await controller.Summary(year, "hk1", includeOperations: false)).Result).Value);
+        Assert.Null(summaryOnly.Clinic);
+        Assert.Null(summaryOnly.Transport.Trips);
+        Assert.Null(summaryOnly.Transport.Exceptions);
+        var operations = Assert.IsType<SchoolOverviewOperations>(Assert.IsType<OkObjectResult>(
+            (await controller.Operations(year, "hk1")).Result).Value);
+        Assert.Equal(JsonSerializer.Serialize(clinic), JsonSerializer.Serialize(operations.Clinic));
+        Assert.Equal(JsonSerializer.Serialize(school.Transport), JsonSerializer.Serialize(operations.Transport));
+
         async Task<SchoolOverview> Read(string view) =>
             Assert.IsType<SchoolOverview>(Assert.IsType<OkObjectResult>(
                 (await controller.Summary(year, "hk1", view)).Result).Value);
@@ -232,6 +263,44 @@ public sealed partial class MySqlResilienceTests
             Source = source, EventDay = day, LatestEvent = day, StudentProfileId = id,
             StudentKey = $"test:{id}", StudentName = id == 100 ? "First fixture" : "Second fixture",
             Grade = grade, RecordCount = count, Type = type, Category = category, Status = status,
+        };
+    }
+
+    [MySqlFact]
+    public async Task SchoolOverviewPagesFlaggedStudentsWithoutChangingHomeroomTotals()
+    {
+        await using var test = await TestDatabase.CreateAsync();
+        await using var db = test.Open();
+        var now = DateTime.UtcNow;
+        var year = DashboardPeriodNormalizer.AcademicYear(now);
+        var students = new[] { Student("z", "Zoey"), Student("a", "Ana"), Student("m", "Mateo") };
+        db.StudentProfiles.AddRange(students);
+        db.ImportedReportBuilds.Add(new ImportedReportBuild { SchemaVersion = 1, CompletedAtUtc = now });
+        await db.SaveChangesAsync();
+        db.StudentRiskSnapshots.AddRange(students.Select(student => new StudentRiskSnapshot
+        {
+            StudentProfileId = student.Id, AcademicYear = year, Term = "all", AsOfUtc = now,
+            RiskLevelWithBus = "High", RiskLevelWithoutBus = "High", RiskFlagsWithBusJson = "[]", RiskFlagsWithoutBusJson = "[]"
+        }));
+        await db.SaveChangesAsync();
+
+        using var cache = new MemoryCache(new MemoryCacheOptions());
+        var controller = new SchoolOverviewController(db, cache);
+        var first = await Read(1);
+        var last = await Read(50);
+        Assert.Equal(new[] { "Ana", "Mateo" }, first.Students.Select(student => student.Name));
+        Assert.Equal("Zoey", Assert.Single(last.Students).Name);
+        Assert.Equal((3, 1, 2), (first.StudentTotal, first.StudentPage, first.StudentPageSize));
+        Assert.Equal((3, 2, 2), (last.StudentTotal, last.StudentPage, last.StudentPageSize));
+        Assert.Equal(3, Assert.Single(last.Homerooms).Flagged);
+        Assert.IsType<BadRequestResult>((await controller.Detail(year, "all", "5", studentPageSize: 101)).Result);
+
+        async Task<SchoolOverviewDetail> Read(int page) => Assert.IsType<SchoolOverviewDetail>(Assert.IsType<OkObjectResult>(
+            (await controller.Detail(year, "all", "5", studentPage: page, studentPageSize: 2)).Result).Value);
+
+        static StudentProfile Student(string id, string name) => new()
+        {
+            SISUserId = id, SISIsActive = true, FullName = name, GradeLevel = "5", Homeroom = "5A"
         };
     }
 }

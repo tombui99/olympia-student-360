@@ -1,6 +1,6 @@
 import { DecimalPipe, NgTemplateOutlet, PercentPipe } from '@angular/common';
 import { httpResource } from '@angular/common/http';
-import { Component, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, linkedSignal, signal, viewChild } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { FontAwesomeModule } from '@fortawesome/angular-fontawesome';
@@ -46,6 +46,7 @@ interface Transport {
   } | null;
   exceptions: number | null;
 }
+interface Operations { clinic: Clinic | null; transport: Transport }
 interface Overview {
   year: string;
   term: string;
@@ -59,8 +60,6 @@ interface Overview {
   grades: { grade: string; measures: Measures }[];
   subjects: SubjectRow[];
   levels: { level: string; enrolled: number | null; attainment: Attainment[]; onTime: Rate | null }[];
-  clinic: Clinic | null;
-  transport?: Transport;
 }
 interface OverviewDetail {
   homerooms: {
@@ -68,6 +67,9 @@ interface OverviewDetail {
     onTime: Rate | null; flagged: number | null; withSupport: number | null;
   }[];
   students: { id: number; name: string; homeroom: string; risk: 'High' | 'Medium'; withSupport: boolean }[];
+  studentTotal: number;
+  studentPage: number;
+  studentPageSize: number;
 }
 interface DetailSelection { grade: string; year: string; term: string; subject?: SubjectRow }
 
@@ -102,10 +104,23 @@ export class SchoolOverviewComponent {
     const year = this.selectedYear();
     return {
       url: this.api,
-      params: { view: this.isBoard() ? 'bod' : 'school', term: this.selectedTerm(), ...(year ? { year } : {}) },
+      params: {
+        view: this.isBoard() ? 'bod' : 'school', term: this.selectedTerm(), includeOperations: false,
+        ...(year ? { year } : {}),
+      },
+    };
+  });
+  protected readonly operations = httpResource<Operations>(() => {
+    if (!this.summary.hasValue()) return undefined;
+    const { year, term } = this.summary.value();
+    return {
+      url: `${this.api}/operations`,
+      params: { year, term, view: this.isBoard() ? 'bod' : 'school' },
     };
   });
   protected readonly selection = signal<DetailSelection | null>(null);
+  protected readonly pageSize = 20;
+  protected readonly studentPage = signal(1);
   protected readonly details = httpResource<OverviewDetail>(() => {
     const selection = this.selection();
     if (!selection || this.isBoard()) return undefined;
@@ -114,22 +129,23 @@ export class SchoolOverviewComponent {
       params: {
         year: selection.year, term: selection.term, grade: selection.grade,
         ...(selection.subject ? { subject: selection.subject.key } : {}),
+        studentPage: this.studentPage(), studentPageSize: this.pageSize,
       },
     };
   });
   protected readonly subjectGrade = signal('all');
-  protected readonly subjectRows = computed(() => {
+  private readonly filteredSubjects = computed(() => {
     const rows = this.summary.hasValue() ? this.summary.value().subjects : [];
     const grade = this.subjectGrade();
     return rows.filter(row => grade === 'all' || row.grade === grade);
   });
   protected readonly subjectGrades = computed(() => this.summary.hasValue()
     ? [...new Set(this.summary.value().subjects.map(row => row.grade))] : []);
-  protected readonly studentPage = signal(1);
-  protected readonly studentPageSize = 20;
-  protected readonly studentRows = computed(() => {
-    const offset = (this.studentPage() - 1) * this.studentPageSize;
-    return this.details.hasValue() ? this.details.value().students.slice(offset, offset + this.studentPageSize) : [];
+  protected readonly subjectPage = linkedSignal({ source: this.filteredSubjects, computation: () => 1 });
+  protected readonly subjectTotal = computed(() => this.filteredSubjects().length);
+  protected readonly subjectRows = computed(() => {
+    const offset = (this.subjectPage() - 1) * this.pageSize;
+    return this.filteredSubjects().slice(offset, offset + this.pageSize);
   });
   protected readonly icons = {
     enrolled: faUsers, attainment: faGraduationCap, onTime: faClipboardCheck,

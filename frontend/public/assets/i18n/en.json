@@ -90,6 +90,8 @@
   "schoolOverview.historyNote": "Historical Canvas results use the course grade where available. Historical Canvas homerooms are unavailable.",
   "schoolOverview.unavailable": "A dash indicates no usable data or no eligible denominator.",
   "schoolOverview.loading": "Loading report data…",
+  "schoolOverview.operationsLoading": "Loading clinic and bus summaries…",
+  "schoolOverview.operationsLoadError": "Could not load clinic and bus summaries.",
   "schoolOverview.loadError": "The report could not be loaded.",
   "schoolOverview.retry": "Try again",
   "schoolOverview.empty": "No data for this selection.",

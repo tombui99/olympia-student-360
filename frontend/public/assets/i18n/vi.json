@@ -90,6 +90,8 @@
   "schoolOverview.historyNote": "Kết quả Canvas của các năm trước dùng khối của khóa học nếu có. Không có dữ liệu lớp chủ nhiệm lịch sử trên Canvas.",
   "schoolOverview.unavailable": "Dấu gạch ngang biểu thị chưa có dữ liệu phù hợp hoặc không có mẫu số.",
   "schoolOverview.loading": "Đang tải dữ liệu báo cáo…",
+  "schoolOverview.operationsLoading": "Đang tải tổng hợp phòng y tế và xe buýt…",
+  "schoolOverview.operationsLoadError": "Không thể tải tổng hợp phòng y tế và xe buýt.",
   "schoolOverview.loadError": "Không thể tải báo cáo.",
   "schoolOverview.retry": "Thử lại",
   "schoolOverview.empty": "Không có dữ liệu cho lựa chọn này.",
