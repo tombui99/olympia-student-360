@@ -1,4 +1,4 @@
-import { studentPopulationScopes, toggleTeacherScope } from './teacher-scope-selection';
+import { editableTeacherScopes, studentPopulationScopes, teacherScopesForSave, toggleTeacherScope } from './teacher-scope-selection';
 import { Component, OnInit, computed, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { LanguageService } from '../core/language/language.service';
@@ -231,11 +231,13 @@ export class UserAccessManagementComponent implements OnInit {
   readonly selectedCount = computed(() => this.selectedScopes().has('All')
     ? this.scopes().filter(scope => scope !== 'DataTypes').length
     : [...this.selectedScopes()].filter(scope => scope !== 'DataTypes').length);
+  private readonly savedScopeSelection = computed(() =>
+    editableTeacherScopes(this.selectedUser()?.scopes ?? [], this.scopes().includes('DataTypes')));
   readonly hasChanges = computed(() => {
     const user = this.selectedUser();
     if (!user) return false;
     const matches = (selected: Set<string>, saved: string[] = []) => selected.size === saved.length && saved.every(value => selected.has(value));
-    return !matches(this.selectedScopes(), user.scopes) || !matches(this.selectedHomerooms(), user.homerooms)
+    return !matches(this.selectedScopes(), [...this.savedScopeSelection()]) || !matches(this.selectedHomerooms(), user.homerooms)
       || !matches(this.selectedSchoolLevels(), user.schoolLevels) || !matches(this.selectedGradeLevels(), user.gradeLevels)
       || !matches(this.selectedSubjects(), user.subjectKeys);
   });
@@ -278,7 +280,7 @@ export class UserAccessManagementComponent implements OnInit {
 
   selectUser(user: TeacherAccessUser): void {
     this.selectedUser.set(user);
-    this.selectedScopes.set(new Set(user.scopes));
+    this.selectedScopes.set(this.savedScopeSelection());
     this.selectedHomerooms.set(new Set(user.homerooms));
     this.selectedSchoolLevels.set(new Set(user.schoolLevels));
     this.selectedGradeLevels.set(new Set(user.gradeLevels ?? []));
@@ -347,7 +349,7 @@ export class UserAccessManagementComponent implements OnInit {
       this.error.set(this.language.t('access.selectGrade'));
       return;
     }
-    const scopes = this.hasScope('All') ? ['All'] : [...this.selectedScopes()];
+    const scopes = teacherScopesForSave(this.selectedScopes(), user.scopes);
     const homerooms = scopes.includes('Class') ? [...this.selectedHomerooms()] : [];
     const schoolLevels = scopes.includes('SchoolLevel') || scopes.includes('DepartmentDeputy') ? [...this.selectedSchoolLevels()] : [];
     const gradeLevels = scopes.includes('Grade') ? [...this.selectedGradeLevels()] : [];

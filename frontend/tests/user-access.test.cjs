@@ -158,6 +158,45 @@ test('access editor grants and removes Meals through the access API without chan
   } finally { injector.destroy(); }
 });
 
+test('legacy inherited permissions are checked on load and unrelated toggles leave them alone', () => {
+  const saved = { ...teacher, scopes: ['Health', 'Academic', 'Bus', 'SchoolLevel', 'UCC'],
+    gradeLevels: [], schoolLevels: ['UpperSecondary'] };
+  const requests = [];
+  const component = new UserAccessManagementComponent({
+    load: () => of({ users: [saved], availableScopes: [...scopes, 'UCC', 'DataTypes', 'Behaviour', 'MentalHealth'],
+      availableHomerooms: [], availableSchoolLevels: ['UpperSecondary'] }),
+    update: (id, selected, homerooms, schoolLevels, gradeLevels) => {
+      requests.push(selected);
+      return of({ ...saved, scopes: selected, homerooms, schoolLevels, gradeLevels });
+    },
+  }, language);
+  const checkedDataTypes = () => component.dataScopes().filter(scope => component.hasScope(scope));
+
+  component.ngOnInit();
+  const initial = ['Academic', 'Health', 'Bus', 'UCC', 'Behaviour', 'MentalHealth'];
+  assert.deepEqual(checkedDataTypes(), initial);
+  assert.equal(component.hasChanges(), false);
+
+  component.toggleScope('Meals');
+  assert.deepEqual(checkedDataTypes(), ['Academic', 'Health', 'Bus', 'Meals', 'UCC', 'Behaviour', 'MentalHealth']);
+  component.toggleScope('Meals');
+  assert.deepEqual(checkedDataTypes(), initial);
+  assert.equal(component.hasChanges(), false);
+
+  component.toggleScope('Meals');
+  component.save();
+  assert.deepEqual(requests[0], [...saved.scopes, 'Meals']);
+  assert.equal(component.hasChanges(), false);
+
+  component.toggleScope('MentalHealth');
+  component.save();
+  assert.deepEqual(checkedDataTypes(), ['Academic', 'Health', 'Bus', 'Meals', 'UCC', 'Behaviour']);
+  assert.ok(requests[1].includes('DataTypes'));
+  assert.ok(!requests[1].includes('MentalHealth'));
+  assert.deepEqual([...component.selectedSchoolLevels()], ['UpperSecondary']);
+  assert.equal(component.hasChanges(), false);
+});
+
 const subjectOptions = [
   { key: 'sis:math', name: 'Toán học' },
   { key: 'sis:advanced', name: 'Toán nâng cao' },

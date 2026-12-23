@@ -37,6 +37,15 @@ export const accessManagerGuard: CanActivateFn = () => {
   );
 };
 
+export const schoolOverviewGuard: CanActivateFn = () => {
+  const authService = inject(AuthenticationService);
+  const router = inject(Router);
+  return authService.ensureCurrentUser().pipe(
+    map((authenticated) => authenticated && authService.canAccessSchoolOverview()
+      ? true : router.createUrlTree(authenticated ? ['/dashboard'] : ['/login'])),
+  );
+};
+
 export const scopeGuard: CanActivateFn = (route) => {
   const authService = inject(AuthenticationService);
   const router = inject(Router);

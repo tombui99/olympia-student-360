@@ -32,6 +32,7 @@ interface NavItem {
   icon: IconDefinition;
   adminOnly?: boolean;
   accessManagerOnly?: boolean;
+  schoolOverviewOnly?: boolean;
   access?: 'academic' | 'behaviour' | 'mentalHealth' | 'health' | 'bus' | 'meals' | 'workspace' | 'atRisk' | 'commendations' | 'support' | 'forms' | 'career';
 }
 
@@ -405,7 +406,10 @@ export class MainLayoutComponent {
   readonly navSections: NavSection[] = [
     {
       titleKey: 'navSection.overview',
-      items: [{ path: '/dashboard', labelKey: 'nav.dashboard', icon: faGaugeHigh }],
+      items: [
+        { path: '/dashboard', labelKey: 'nav.dashboard', icon: faGaugeHigh },
+        { path: '/school-overview', labelKey: 'nav.schoolOverview', icon: faChartColumn, schoolOverviewOnly: true },
+      ],
     },
     {
       titleKey: 'navSection.students',
@@ -465,6 +469,7 @@ export class MainLayoutComponent {
     return section.items.filter((item) =>
       (!item.adminOnly || isAdmin) &&
       (!item.accessManagerOnly || canManageAccess) &&
+      (!item.schoolOverviewOnly || this.authService.canAccessSchoolOverview()) &&
       (!item.access || this.authService.canAccess(item.access)));
   }
 

@@ -67,6 +67,49 @@ for (const granted of ['meals', 'academic']) {
   });
 }
 
+test('an overview link opens the bus report with its year and term ahead of saved workspace filters', () => {
+  const navigation = [];
+  const saves = [];
+  const injector = createEnvironmentInjector([
+    { provide: LanguageService, useValue: language },
+    { provide: ToastService, useValue: {} },
+    { provide: AuthenticationService, useValue: { canAccess: capability => capability === 'bus' } },
+    { provide: SubjectSupportReportsService, useValue: {} },
+    { provide: StudentsService, useValue: {} },
+    { provide: ReportBuilderService, useValue: {} },
+    { provide: ReportExcelExportService, useValue: {} },
+    { provide: WorkspaceFiltersService, useValue: {
+      periodOptions: () => of({ academicYears: ['2026-2027'], terms: ['hk1'] }),
+      load: () => of({ year: '2026-2027', semester: 'hk1' }),
+      save: filters => saves.push(filters),
+    } },
+    { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({
+      report: 'bus-routes', reportYear: '2025-2026', reportTerm: 'hk2',
+    }) } } },
+    { provide: Router, useValue: { navigate: (_, options) => {
+      navigation.push(options.queryParams);
+      return Promise.resolve(true);
+    } } },
+  ]);
+  const originalWindow = globalThis.window;
+  globalThis.window = { localStorage: { getItem: () => null } };
+  try {
+    const component = runInInjectionContext(injector, () => new StaticReportsComponent());
+    component.ngOnInit();
+    assert.equal(component.activeReport(), 'bus-routes');
+    assert.equal(component.selectedYear, '2025-2026');
+    assert.equal(component.selectedTerm, 'hk2');
+    assert.deepEqual(component.years(), ['2026-2027', '2025-2026']);
+    assert.deepEqual(component.terms(), ['hk1', 'hk2']);
+    assert.deepEqual(saves, []);
+
+    component.selectedTerm = 'all';
+    component.onPeriodChange();
+    assert.equal(navigation.at(-1).reportYear, '2025-2026');
+    assert.equal(navigation.at(-1).reportTerm, 'all');
+  } finally { injector.destroy(); globalThis.window = originalWindow; }
+});
+
 test('homework class cells retain the displayed coefficient, threshold and period for details and export', async () => {
   const requests = [], navigation = []; let exported;
   const result = { aggregateAvailable: true, rows: [{ studentId: 1, name: 'Student', homeroom: '7H4', score: 90 }], totalCount: 1, page: 1, pageSize: 15 };

@@ -2,7 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './core/auth/auth.guard';
 import { adminGuard } from './core/auth/auth.guard';
 import { formManagerGuard } from './core/auth/auth.guard';
-import { accessManagerGuard, scopeGuard } from './core/auth/auth.guard';
+import { accessManagerGuard, schoolOverviewGuard, scopeGuard } from './core/auth/auth.guard';
 import { transcriptEditGuard } from './transcripts/transcript-edit';
 import { userGuideEditGuard } from './user-guide/user-guide-edit.guard';
 
@@ -30,6 +30,12 @@ export const routes: Routes = [
         path: 'dashboard',
         loadComponent: () =>
           import('./dashboard/dashboard.component').then((m) => m.DashboardComponent),
+      },
+      {
+        path: 'school-overview',
+        loadComponent: () => import('./school-overview/school-overview.component')
+          .then((m) => m.SchoolOverviewComponent),
+        canActivate: [schoolOverviewGuard],
       },
       {
         path: 'students',

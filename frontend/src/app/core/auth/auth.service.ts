@@ -101,6 +101,11 @@ export class AuthenticationService {
     return localStorage.getItem(this.roleKey);
   }
 
+  canAccessSchoolOverview(): boolean {
+    const role = this.role();
+    return role === 'Admin' || role === 'SchoolAdministration';
+  }
+
   getFullName(): string | null {
     return localStorage.getItem(this.fullNameKey);
   }

@@ -3,6 +3,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Core.Services;
 using OlympiaStudent360.Api.Data;
 using OlympiaStudent360.Api.SisSync;
@@ -19,13 +20,19 @@ public sealed class SisBusAttendanceController(AppDbContext db, UserAccessServic
         if (!access.Current.CanAccessBus) return Forbid();
         if (!TryRange(from, to, out var start, out var end) || dimension is not ("route" or "direction"))
             return BadRequest(new { Message = "Choose a valid date range and bus report dimension." });
-        var available = await SourceAvailableAsync(ct);
+        var available = await SourceAvailableAsync(db, ct);
         if (!available) return Ok(new SisBusSummary(0, 0, 0, 0, [], false));
         if (!await db.ImportedReportBuilds.AsNoTracking().AnyAsync(build => build.SchemaVersion >= ReportRefreshPlan.ImportedSchemaVersion, ct))
             return StatusCode(503, new { Message = "Report aggregates are being prepared." });
         var query = access.ApplyStudentScope(db.ImportedReportAggregates.AsNoTracking()
             .Where(row => row.Source == "sis-bus-attendance" && row.EventDay >= start && row.EventDay < end.AddDays(1)),
             row => row.Student);
+        return Ok(await SummarizeAsync(query, dimension, null, ct));
+    }
+
+    internal static async Task<SisBusSummary> SummarizeAsync(IQueryable<ImportedReportAggregate> query,
+        string dimension, int? distributionLimit, CancellationToken ct)
+    {
         var totals = await query.GroupBy(_ => 1).Select(group => new
         {
             Trips = group.Sum(row => row.RecordCount),
@@ -33,7 +40,7 @@ public sealed class SisBusAttendanceController(AppDbContext db, UserAccessServic
             PickUps = group.Sum(row => row.Status == "pick_up" ? row.RecordCount : 0),
             DropOffs = group.Sum(row => row.Status == "drop_off" ? row.RecordCount : 0)
         }).SingleOrDefaultAsync(ct);
-        var groups = await query.GroupBy(row => new
+        var distribution = query.GroupBy(row => new
         {
             Label = dimension == "direction" ? row.Status : row.Type,
             Code = dimension == "direction" ? null : row.Category
@@ -42,9 +49,11 @@ public sealed class SisBusAttendanceController(AppDbContext db, UserAccessServic
             group.Key.Label, group.Key.Code,
             Trips = group.Sum(row => row.RecordCount),
             Students = group.Select(row => row.StudentProfileId).Distinct().Count()
-        }).OrderByDescending(row => row.Trips).ThenBy(row => row.Label).ThenBy(row => row.Code).ToListAsync(ct);
-        return Ok(new SisBusSummary(totals?.Trips ?? 0, totals?.Students ?? 0, totals?.PickUps ?? 0, totals?.DropOffs ?? 0,
-            groups.Select(row => new SisBusDistribution(row.Label, row.Code, row.Trips, row.Students)).ToList(), true));
+        }).OrderByDescending(row => row.Trips).ThenBy(row => row.Label).ThenBy(row => row.Code);
+        var groups = distributionLimit == 0 ? [] :
+            await (distributionLimit is int limit ? distribution.Take(limit) : distribution).ToListAsync(ct);
+        return new SisBusSummary(totals?.Trips ?? 0, totals?.Students ?? 0, totals?.PickUps ?? 0, totals?.DropOffs ?? 0,
+            groups.Select(row => new SisBusDistribution(row.Label, row.Code, row.Trips, row.Students)).ToList(), true);
     }
 
     [HttpGet]
@@ -82,10 +91,10 @@ public sealed class SisBusAttendanceController(AppDbContext db, UserAccessServic
                 Trip(SisJson.Child(source, "drop_off"), "default_alighting_time"));
         }).ToList();
         return Ok(new SisBusPage(items, total, page, pageSize,
-            await SourceAvailableAsync(ct)));
+            await SourceAvailableAsync(db, ct)));
     }
 
-    private Task<bool> SourceAvailableAsync(CancellationToken ct) => db.SisSyncStates.AsNoTracking()
+    internal static Task<bool> SourceAvailableAsync(AppDbContext db, CancellationToken ct) => db.SisSyncStates.AsNoTracking()
         .AnyAsync(state => state.Endpoint == "bus/attendances" && state.LastSuccessfulWatermark != null, ct);
 
     private static bool TryRange(string? from, string? to, out DateTime start, out DateTime end)

@@ -1243,11 +1243,17 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
       options: this.workspaceFilters.periodOptions().pipe(catchError(() => of({ academicYears: [] as string[], terms: [] as string[] }))),
       filters: this.workspaceFilters.load().pipe(catchError(() => of(defaultFilterSet()))),
     }).subscribe(({ options, filters }) => {
-      this.years.set(options.academicYears);
-      this.terms.set(options.terms);
-      this.selectedYear = options.academicYears.includes(filters.year) ? filters.year : options.academicYears[0] ?? '';
-      this.selectedTerm = filters.semester === 'all' || options.terms.includes(filters.semester) ? filters.semester : 'all';
       const params = this.route.snapshot.queryParamMap;
+      const linkedYear = params.get('reportYear');
+      const linkedTerm = params.get('reportTerm');
+      const year = linkedYear && /^\d{4}-\d{4}$/.test(linkedYear) ? linkedYear : null;
+      const term = linkedTerm === 'all' || linkedTerm === 'hk1' || linkedTerm === 'hk2' ? linkedTerm : null;
+      this.years.set(year && !options.academicYears.includes(year)
+        ? [...options.academicYears, year].sort().reverse() : options.academicYears);
+      this.terms.set(term && term !== 'all' && !options.terms.includes(term)
+        ? [...options.terms, term].sort() : options.terms);
+      this.selectedYear = year ?? (options.academicYears.includes(filters.year) ? filters.year : options.academicYears[0] ?? '');
+      this.selectedTerm = term ?? (filters.semester === 'all' || options.terms.includes(filters.semester) ? filters.semester : 'all');
       const legacyPrefix = this.activeReport() === 'learning-diligence' ? 'ld'
         : params.get('lrReport') === this.activeReport() ? 'lr'
         : params.get('scoreReport') === this.activeReport() ? 'score' : 'lead';
@@ -1734,6 +1740,8 @@ export class StaticReportsComponent implements OnInit, OnDestroy {
         library: this.reportMenuCollapsed() ? 'collapsed' : null,
         activityMonth: this.activityPeriod.month,
         activityWeekStart: this.activityPeriod.weekStart,
+        ...(this.route.snapshot.queryParamMap.has('reportYear') ? { reportYear: this.selectedYear || null } : {}),
+        ...(this.route.snapshot.queryParamMap.has('reportTerm') ? { reportTerm: this.selectedTerm } : {}),
         ldMonth: null, ldWeekStart: null,
         ...(clearLearningFilters ? {
           lrReport: null, lrCourse: null, lrGroup: null, lrAssignment: null,

@@ -1,0 +1,413 @@
+<section class="overview" aria-labelledby="school-overview-title">
+  <header class="overview-header">
+    <div>
+      <h1 id="school-overview-title">{{ t('title') }}</h1>
+      <p>{{ t(isBoard() ? 'boardDescription' : 'description') }}</p>
+    </div>
+    <nav class="view-switch" [attr.aria-label]="t('view')">
+      <a routerLink="." [queryParams]="{ view: null }" queryParamsHandling="merge"
+        [attr.aria-current]="!isBoard() ? 'page' : null" (click)="closeDetail()">{{ t('leadership') }}</a>
+      <a routerLink="." [queryParams]="{ view: 'bod' }" queryParamsHandling="merge"
+        [attr.aria-current]="isBoard() ? 'page' : null" (click)="closeDetail()">{{ t('board') }}</a>
+    </nav>
+  </header>
+
+  <div class="period-bar">
+    <label>
+      {{ t('year') }}
+      <select [value]="summary.hasValue() ? summary.value().year : selectedYear() ?? ''"
+        [disabled]="!summary.hasValue()" (change)="changePeriod('year', $any($event.target).value)">
+        @if (summary.hasValue()) {
+          @for (year of summary.value().years; track year) {
+            <option [value]="year" [selected]="year === summary.value().year">{{ year }}</option>
+          }
+        } @else {
+          <option [value]="selectedYear() ?? ''">{{ selectedYear() ?? '—' }}</option>
+        }
+      </select>
+    </label>
+    <label>
+      {{ t('term') }}
+      <select [value]="selectedTerm()" (change)="changePeriod('term', $any($event.target).value)">
+        <option value="all">{{ t('fullYear') }}</option>
+        <option value="hk1">{{ t('hk1') }}</option>
+        <option value="hk2">{{ t('hk2') }}</option>
+      </select>
+    </label>
+    @if (summary.hasValue()) {
+      <dl class="freshness">
+        <div><dt>SchoolOnline</dt><dd>{{ formatTimestamp(summary.value().sisAsOf) }}</dd></div>
+        <div><dt>Canvas</dt><dd>{{ formatTimestamp(summary.value().canvasAsOf) }}</dd></div>
+      </dl>
+    }
+  </div>
+
+  @if (summary.isLoading()) {
+    <p class="notice" role="status">{{ t('loading') }}</p>
+  } @else if (summary.error()) {
+    <div class="notice" role="alert">
+      <p>{{ t('loadError') }}</p>
+      <button type="button" class="action" (click)="summary.reload()">{{ t('retry') }}</button>
+    </div>
+  } @else if (summary.hasValue()) {
+    @let report = summary.value();
+    @let headline = report.headlines;
+    <div class="cards">
+      <article class="metric">
+        <h2><fa-icon [icon]="icons.enrolled" />{{ t('enrolled') }}</h2>
+        <strong class="metric-value">{{ (headline.enrolled | number) ?? '—' }}</strong>
+        <p>{{ t('enrolledNote') }}</p>
+      </article>
+      <article class="metric attainment">
+        <h2><fa-icon [icon]="icons.attainment" />{{ t('attainment') }}</h2>
+        @if (headline.attainment.length) {
+          <dl class="attainment-list">
+            @for (result of headline.attainment; track result.source + result.level) {
+              <div>
+                <dt>{{ t(result.level) }} <small>{{ sourceLabel(result.source) }}</small></dt>
+                <dd><strong>{{ attainmentPercent(result.rate) }}</strong></dd>
+              </div>
+            }
+          </dl>
+        } @else {
+          <p>{{ t('noGrades') }}</p>
+        }
+      </article>
+      <article class="metric">
+        <h2><fa-icon [icon]="icons.onTime" />{{ t('onTime') }}</h2>
+        <div class="metric-value"><ng-container *ngTemplateOutlet="rate; context: { $implicit: headline.onTime }" /></div>
+        <p>{{ t('onTimeNote') }}</p>
+      </article>
+      <article class="metric attention">
+        <h2><fa-icon [icon]="icons.flagged" />{{ t('flagged') }}</h2>
+        <strong class="metric-value">{{ (headline.flagged | number) ?? '—' }}</strong>
+        <p>{{ report.riskAsOf ? t('asOf') + ' ' + formatTimestamp(report.riskAsOf) : t('snapshotUnavailable') }}</p>
+      </article>
+      <article class="metric">
+        <h2><fa-icon [icon]="icons.support" />{{ t('support') }}</h2>
+        <div class="metric-value"><ng-container *ngTemplateOutlet="rate; context: { $implicit: headline.support }" /></div>
+        <p>{{ t('supportNote') }}</p>
+      </article>
+      <article class="metric attention">
+        <h2><fa-icon [icon]="icons.safety" />{{ t('safety') }}</h2>
+        <strong class="metric-value">{{ (headline.safety | number) ?? '—' }}</strong>
+        <p>{{ t('safetyNote') }}</p>
+      </article>
+    </div>
+
+    <div class="operations-grid">
+      <section class="panel" aria-labelledby="school-overview-clinic">
+        <div class="panel-heading">
+          <h2 id="school-overview-clinic"><fa-icon [icon]="icons.clinic" /> {{ t('clinic') }}</h2>
+          @if (!isBoard()) {
+            <a class="drill-link" routerLink="/reports"
+              [queryParams]="{ report: 'health-student-visits', reportYear: report.year, reportTerm: report.term }">
+              {{ t('clinicReport') }}
+            </a>
+          }
+        </div>
+        @if (report.clinic; as clinic) {
+          <dl class="operations-totals">
+            <div><dt>{{ t('clinicVisits') }}</dt><dd>{{ clinic.visits | number }}</dd></div>
+            <div><dt>{{ t('clinicStudents') }}</dt><dd>{{ clinic.students | number }}</dd></div>
+            <div><dt>{{ t('clinicInjuries') }}</dt><dd>{{ clinic.injuries | number }}</dd></div>
+          </dl>
+          @if (!isBoard() && clinic.byGrade.length) {
+            <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('clinicTopGrades')">
+              <table class="operations-table">
+                <caption>{{ t('clinicTopGrades') }}</caption>
+                <thead><tr>
+                  <th scope="col">{{ t('grade') }}</th><th scope="col">{{ t('clinicVisits') }}</th>
+                  <th scope="col">{{ t('clinicInjuries') }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (row of clinic.byGrade; track row.grade) {
+                    <tr>
+                      <th scope="row">{{ gradeLabel(row.grade) }}</th>
+                      <td>{{ row.visits | number }}</td><td>{{ row.injuries | number }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else {
+          <p class="operations-note">{{ t('clinicUnavailable') }}</p>
+        }
+        @if (!isBoard()) {
+          <div class="operations-footer">
+            <a class="drill-link" routerLink="/reports"
+              [queryParams]="{ report: 'injury-by-class', reportYear: report.year, reportTerm: report.term }">
+              {{ t('clinicInjuryReport') }}
+            </a>
+          </div>
+        }
+      </section>
+      <section class="panel" aria-labelledby="school-overview-bus">
+        <div class="panel-heading">
+          <h2 id="school-overview-bus"><fa-icon [icon]="icons.bus" /> {{ t('bus') }}</h2>
+          @if (!isBoard()) {
+            <a class="drill-link" routerLink="/reports"
+              [queryParams]="{ report: 'bus-routes', reportYear: report.year, reportTerm: report.term }">
+              {{ t('busReport') }}
+            </a>
+          }
+        </div>
+        @let trips = report.transport?.trips;
+        <dl class="operations-totals">
+          <div><dt>{{ t('busTrips') }}</dt><dd>{{ (trips?.totalTrips | number) ?? '—' }}</dd></div>
+          <div><dt>{{ t('busStudents') }}</dt><dd>{{ (trips?.distinctStudents | number) ?? '—' }}</dd></div>
+          <div><dt>{{ t('busExceptions') }}</dt><dd>{{ (report.transport?.exceptions | number) ?? '—' }}</dd></div>
+        </dl>
+        @if (trips) {
+          <p class="operations-note">{{ t('busPickUps') }} {{ trips.pickUps | number }} · {{ t('busDropOffs') }} {{ trips.dropOffs | number }}</p>
+          @if (!isBoard() && trips.distribution.length) {
+            <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('busTopRoutes')">
+              <table class="operations-table">
+                <caption>{{ t('busTopRoutes') }}</caption>
+                <thead><tr>
+                  <th scope="col">{{ t('busRoute') }}</th><th scope="col">{{ t('busTrips') }}</th>
+                  <th scope="col">{{ t('busStudents') }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (route of trips.distribution; track $index) {
+                    <tr>
+                      <th scope="row">{{ busRouteLabel(route) }}</th>
+                      <td>{{ route.trips | number }}</td><td>{{ route.students | number }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        } @else {
+          <p class="operations-note">{{ t('busTripsUnavailable') }}</p>
+        }
+        @if (!isBoard()) {
+          <div class="operations-footer">
+            <a class="drill-link" routerLink="/reports"
+              [queryParams]="{ report: 'bus-safety', reportYear: report.year, reportTerm: report.term }">
+              {{ t('busSafetyReport') }}
+            </a>
+          </div>
+        }
+      </section>
+    </div>
+
+    @if (isBoard()) {
+      <section class="panel" aria-labelledby="school-overview-levels">
+        <div class="panel-heading"><h2 id="school-overview-levels">{{ t('byLevel') }}</h2></div>
+        <ng-container *ngTemplateOutlet="attainmentGuide; context: { $implicit: report }" />
+        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('byLevel')">
+          <table aria-labelledby="school-overview-levels">
+            <thead><tr>
+              <th scope="col">{{ t('level') }}</th><th scope="col">{{ t('enrolled') }}</th>
+              <th scope="col">{{ t('attainment') }}</th><th scope="col">{{ t('onTime') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (row of report.levels; track row.level) {
+                <tr>
+                  <th scope="row">{{ t(row.level) }}</th><td>{{ (row.enrolled | number) ?? '—' }}</td>
+                  <td><ng-container *ngTemplateOutlet="attainmentCell; context: { $implicit: row.attainment }" /></td>
+                  <td><ng-container *ngTemplateOutlet="rate; context: { $implicit: row.onTime }" /></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4">{{ t('empty') }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    } @else {
+      <section class="panel" aria-labelledby="school-overview-grades">
+        <div class="panel-heading"><h2 id="school-overview-grades">{{ t('byGrade') }}</h2></div>
+        <ng-container *ngTemplateOutlet="attainmentGuide; context: { $implicit: report }" />
+        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('byGrade')">
+          <table aria-labelledby="school-overview-grades">
+            <thead><tr>
+              <th scope="col">{{ t('grade') }}</th><th scope="col">{{ t('enrolled') }}</th>
+              <th scope="col">{{ t('attainment') }}</th><th scope="col">{{ t('onTime') }}</th>
+              <th scope="col">{{ t('flagged') }}</th><th scope="col">{{ t('support') }}</th><th scope="col">{{ t('safety') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (row of report.grades; track row.grade) {
+                <tr>
+                  <th scope="row">
+                    <button type="button" class="drill-link" (click)="openDetail(row.grade)">{{ gradeLabel(row.grade) }}</button>
+                  </th>
+                  <td>{{ (row.measures.enrolled | number) ?? '—' }}</td>
+                  <td><ng-container *ngTemplateOutlet="attainmentCell; context: { $implicit: row.measures.attainment }" /></td>
+                  <td><ng-container *ngTemplateOutlet="rate; context: { $implicit: row.measures.onTime }" /></td>
+                  <td>{{ (row.measures.flagged | number) ?? '—' }}</td>
+                  <td><ng-container *ngTemplateOutlet="rate; context: { $implicit: row.measures.support }" /></td>
+                  <td>{{ (row.measures.safety | number) ?? '—' }}</td>
+                </tr>
+              } @empty {
+                <tr><td colspan="7">{{ t('empty') }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="school-overview-subjects">
+        <div class="panel-heading">
+          <h2 id="school-overview-subjects">{{ t('bySubject') }}</h2>
+          <label>{{ t('grade') }}
+            <select [value]="subjectGrade()" (change)="subjectGrade.set($any($event.target).value)">
+              <option value="all">{{ t('allGrades') }}</option>
+              @for (grade of subjectGrades(); track grade) {
+                <option [value]="grade">{{ gradeLabel(grade) }}</option>
+              }
+            </select>
+          </label>
+        </div>
+        <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('bySubject')">
+          <table aria-labelledby="school-overview-subjects">
+            <thead><tr>
+              <th scope="col">{{ t('subject') }}</th><th scope="col">{{ t('grade') }}</th>
+              <th scope="col">{{ t('source') }}</th><th scope="col">{{ t('attainment') }}</th><th scope="col">{{ t('onTime') }}</th>
+            </tr></thead>
+            <tbody>
+              @for (row of subjectRows(); track row.grade + row.key) {
+                <tr>
+                  <th scope="row">
+                    <button class="drill-link" type="button" (click)="openDetail(row.grade, row)">{{ row.name }}</button>
+                  </th>
+                  <td>{{ gradeLabel(row.grade) }}</td><td>{{ sourceLabel(row.source) }}</td>
+                  <td><ng-container *ngTemplateOutlet="attainmentResult; context: { $implicit: row.attainment, source: row.source }" /></td>
+                  <td><ng-container *ngTemplateOutlet="rate; context: { $implicit: row.onTime }" /></td>
+                </tr>
+              } @empty {
+                <tr><td colspan="5">{{ t('empty') }}</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </section>
+    }
+
+    <details class="method">
+      <summary>{{ t('definitions') }}</summary>
+      <ul>
+        <li>{{ t('riskDefinition') }}</li>
+        <li>{{ t('clinicDefinition') }}</li>
+        <li>{{ t('busDefinition') }}</li>
+        <li>{{ t('historyNote') }}</li>
+        <li>{{ t('unavailable') }}</li>
+      </ul>
+    </details>
+  }
+</section>
+
+@if (!isBoard()) {
+  <dialog #detailDialog class="detail-dialog" aria-labelledby="school-overview-detail-title" (close)="selection.set(null)">
+    @if (selection(); as selected) {
+      <header class="panel-heading dialog-heading">
+        <div>
+          <h2 id="school-overview-detail-title">{{ gradeLabel(selected.grade) }}{{ selected.subject ? ' · ' + selected.subject.name : '' }}</h2>
+          <p>{{ selected.year }} · {{ t(selected.term === 'all' ? 'fullYear' : selected.term) }}</p>
+        </div>
+        <button type="button" class="action" (click)="closeDetail()">{{ t('close') }}</button>
+      </header>
+      <div class="detail-body">
+        @if (details.isLoading()) {
+          <p role="status">{{ t('loading') }}</p>
+        } @else if (details.error()) {
+          <div role="alert">
+            <p>{{ t('loadError') }}</p>
+            <button type="button" class="action" (click)="details.reload()">{{ t('retry') }}</button>
+          </div>
+        } @else if (details.hasValue()) {
+          @let detail = details.value();
+          <h3 id="school-overview-homerooms">{{ t('byHomeroom') }}</h3>
+          <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('byHomeroom')">
+            <table aria-labelledby="school-overview-homerooms">
+              <thead><tr>
+                <th scope="col">{{ t('homeroom') }}</th>
+                @if (!selected.subject) { <th scope="col">{{ t('enrolled') }}</th> }
+                <th scope="col">{{ t('attainment') }}</th><th scope="col">{{ t('onTime') }}</th>
+                @if (!selected.subject) {
+                  <th scope="col">{{ t('flagged') }}</th><th scope="col">{{ t('hasSupport') }}</th>
+                }
+              </tr></thead>
+              <tbody>
+                @for (row of detail.homerooms; track row.homeroom) {
+                  <tr>
+                    <th scope="row">{{ row.homeroom }}</th>
+                    @if (!selected.subject) { <td>{{ (row.enrolled | number) ?? '—' }}</td> }
+                    <td><ng-container *ngTemplateOutlet="attainmentCell; context: { $implicit: row.attainment }" /></td>
+                    <td><ng-container *ngTemplateOutlet="rate; context: { $implicit: row.onTime }" /></td>
+                    @if (!selected.subject) {
+                      <td>{{ (row.flagged | number) ?? '—' }}</td><td>{{ (row.withSupport | number) ?? '—' }}</td>
+                    }
+                  </tr>
+                } @empty {
+                  <tr><td [attr.colspan]="selected.subject ? 3 : 6">{{ t('empty') }}</td></tr>
+                }
+              </tbody>
+            </table>
+          </div>
+          @if (!selected.subject && detail.students.length) {
+            <h3 id="school-overview-students">{{ t('flagged') }}</h3>
+            <div class="table-scroll" tabindex="0" role="region" [attr.aria-label]="t('flagged')">
+              <table aria-labelledby="school-overview-students">
+                <thead><tr>
+                  <th scope="col">{{ t('student') }}</th><th scope="col">{{ t('homeroom') }}</th>
+                  <th scope="col">{{ t('risk') }}</th><th scope="col">{{ t('support') }}</th>
+                </tr></thead>
+                <tbody>
+                  @for (student of studentRows(); track student.id) {
+                    <tr>
+                      <th scope="row"><a class="drill-link" [routerLink]="['/students', student.id]" (click)="closeDetail()">{{ student.name }}</a></th>
+                      <td>{{ student.homeroom }}</td><td>{{ t(student.risk === 'High' ? 'highRisk' : 'mediumRisk') }}</td>
+                      <td>{{ t(student.withSupport ? 'hasSupport' : 'noSupport') }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            @if (detail.students.length > studentPageSize) {
+              <div class="paging">
+                <button type="button" class="action" [disabled]="studentPage() === 1"
+                  (click)="studentPage.set(studentPage() - 1)">{{ t('previous') }}</button>
+                <span>{{ studentPage() * studentPageSize - studentPageSize + 1 }}–{{ (studentPage() - 1) * studentPageSize + studentRows().length }} / {{ detail.students.length }}</span>
+                <button type="button" class="action" [disabled]="studentPage() * studentPageSize >= detail.students.length"
+                  (click)="studentPage.set(studentPage() + 1)">{{ t('next') }}</button>
+              </div>
+            }
+          }
+        }
+      </div>
+    }
+  </dialog>
+}
+
+<ng-template #rate let-value>
+  @if (value?.denominator > 0) {
+    <strong>{{ value.numerator / value.denominator | percent:'1.0-1' }}</strong>
+    <small class="rate-count">{{ value.numerator | number }} / {{ value.denominator | number }}</small>
+  } @else { <span>—</span> }
+</ng-template>
+
+<ng-template #attainmentCell let-results>
+  @for (result of results; track result.source + result.level) {
+    <ng-container *ngTemplateOutlet="attainmentResult; context: { $implicit: result.rate, source: result.source, showSource: true }" />
+  } @empty { <span class="attainment-muted">{{ t('noGrades') }}</span> }
+</ng-template>
+
+<ng-template #attainmentResult let-rate let-source="source" let-showSource="showSource">
+  @if (rate?.denominator > 0) {
+    <div class="attainment-cell">
+      <strong>{{ attainmentCount(rate, source) }}</strong>
+      <small class="attainment-muted">{{ attainmentPercent(rate) }}@if (showSource) { · {{ sourceLabel(source) }} }</small>
+    </div>
+  } @else { <span class="attainment-muted">{{ t('noGrades') }}</span> }
+</ng-template>
+
+<ng-template #attainmentGuide let-report>
+  <div class="attainment-guide">
+    <p><strong>SchoolOnline</strong> {{ attainmentRule('sis', report.primaryBenchmark) }}</p>
+    <p><strong>Canvas</strong> {{ attainmentRule('canvas', report.canvasBenchmark) }}</p>
+  </div>
+</ng-template>
