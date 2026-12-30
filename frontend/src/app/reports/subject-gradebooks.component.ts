@@ -29,118 +29,189 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
   selector: 'app-subject-gradebooks', imports: [FormsModule, RouterLink, SearchableMultiSelectComponent, SisTranscriptSummaryComponent],
   template: `
     <section class="space-y-5 text-[#32124f]">
-      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="l('Nguồn điểm', 'Grade source')">
-        <button type="button" class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-[#eee5f3]]="primary()"
-          [attr.aria-pressed]="primary()" (click)="primary.set(true)">{{ l('Tiểu học · SchoolOnline', 'Primary · SchoolOnline') }}</button>
-        <button type="button" class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-[#eee5f3]]="!primary()"
-          [attr.aria-pressed]="!primary()" (click)="primary.set(false)">{{ l('Khối 5–12 · Canvas', 'Grades 5–12 · Canvas') }}</button>
+      <div class="grade-tabs source-tabs" role="tablist" [attr.aria-label]="l('Nguồn điểm', 'Grade source')"
+        (keydown)="navigateTabs($event, schoolTab, canvasTab)">
+        <button #schoolTab id="school-tab" type="button" role="tab" aria-controls="school-panel"
+          [attr.aria-selected]="primary()" [tabIndex]="primary() ? 0 : -1" (click)="primary.set(true)">
+          {{ l('Tiểu học · SchoolOnline', 'Primary · SchoolOnline') }}
+        </button>
+        <button #canvasTab id="canvas-tab" type="button" role="tab" aria-controls="canvas-panel"
+          [attr.aria-selected]="!primary()" [tabIndex]="primary() ? -1 : 0" (click)="primary.set(false)">
+          {{ l('Khối 5–12 · Canvas', 'Grades 5–12 · Canvas') }}
+        </button>
       </div>
-      @if (primary()) {
-        <app-sis-transcript-summary [gradebook]="true" />
-      } @else {
-      <header class="flex flex-wrap items-start justify-between gap-3">
-        <div><p class="text-xs font-bold uppercase tracking-[0.15em] text-[#8a6811]">BCM · Canvas</p><h2 class="mt-2 text-3xl font-semibold">{{ l('Sổ điểm bộ môn', 'Subject gradebooks') }}</h2>
-          <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Xem điểm từng bài tập hoặc tổng hợp HS2, HS3 và ĐTB học kỳ theo môn.', 'View assignment details or semester midterms, finals and subject averages.') }}</p></div>
-        @if (options()?.canManageMasterClasses) { <button class="rounded-md border bg-white px-4 py-2 text-sm font-semibold" (click)="manage.set(!manage())">{{ l('Cấu hình Master Class', 'Configure Master Classes') }}</button> }
-      </header>
-      @if (error()) { <p role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-700">{{ error() }} <button class="underline" (click)="loadOptions()">{{ l('Tải lại', 'Reload') }}</button></p> }
-      @if (manage() && options()?.canManageMasterClasses) {
-        <form class="grid gap-4 rounded-xl border border-[#ded7e4] bg-white p-5" (ngSubmit)="saveMaster()">
-          <h3 class="text-lg font-semibold">{{ l('Gom các lớp Canvas thành một sổ điểm', 'Group Canvas classes into one gradebook') }}</h3>
-          <p class="text-sm text-[#6f6877]">{{ l('Chọn các lớp con đã được nhà trường xác nhận. Tên và dữ liệu gốc trên Canvas được giữ nguyên.', 'Select child courses confirmed by the school. Original Canvas names and data are preserved.') }}</p>
-          <label class="grid gap-1 text-sm">{{ l('Master Class', 'Master Class') }}<select class="rounded-md border p-2" name="editMaster" [ngModel]="editMasterId" (ngModelChange)="editMaster($event)"><option [ngValue]="null">{{ l('Tạo mới', 'Create new') }}</option>@for (master of options()?.masterClasses ?? []; track master.id) { <option [ngValue]="master.id">{{ master.name }}</option> }</select></label>
-          <div class="grid gap-4 sm:grid-cols-2"><label class="grid gap-1 text-sm">{{ l('Tên', 'Name') }}<input class="rounded-md border p-2" name="masterName" [(ngModel)]="masterName" required maxlength="255" /></label>
-            <label class="grid gap-1 text-sm">{{ l('Khối', 'Grade') }}<select class="rounded-md border p-2" name="masterGrade" [(ngModel)]="masterGrade" (ngModelChange)="masterCourses.set([])" required><option value="">—</option>@for (grade of allGrades; track grade) { <option [value]="grade">{{ grade }}</option> }</select></label></div>
-          <div class="grid max-h-72 gap-2 overflow-auto sm:grid-cols-2">@for (course of masterCourseChoices(); track course.id) {
-            <label class="flex items-center gap-2 rounded-md border p-3 text-sm"><input type="checkbox" class="accent-[#4b2070]" [checked]="masterCourses().includes(course.id)" (change)="toggleMasterCourse(course.id)" /><span>{{ course.name }} <span class="text-xs text-[#817589]">{{ course.enrollmentTermName }}</span></span></label>
-          }</div>
-          <div><button class="rounded-md bg-[#32124f] px-4 py-2 text-sm text-white disabled:opacity-50" [disabled]="savingMaster() || !masterCourses().length">{{ l('Lưu Master Class', 'Save Master Class') }}</button></div>
-        </form>
-      }
-      <div class="flex flex-wrap gap-2" role="group" [attr.aria-label]="l('Chế độ xem', 'View')">
-        <button class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-purple-100]="!semesterView()"
-          [attr.aria-pressed]="!semesterView()" (click)="switchView(false)">{{ l('Chi tiết bài tập', 'Assignment details') }}</button>
-        <button class="rounded-md border px-4 py-2 text-sm font-semibold" [class.bg-purple-100]="semesterView()"
-          [attr.aria-pressed]="semesterView()" (click)="switchView(true)">{{ l('Tổng hợp điểm học kỳ', 'Semester summary') }}</button>
+      <div id="school-panel" role="tabpanel" aria-labelledby="school-tab" [hidden]="!primary()">
+        @if (primary()) { <app-sis-transcript-summary [gradebook]="true" /> }
       </div>
-      <form class="rounded-xl border border-[#ded7e4] bg-white p-5" (ngSubmit)="run(1)">
-        <div class="grid min-w-0 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0 [&_label]:grid [&_label]:gap-1 [&_label]:text-sm [&_select]:h-11 [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:bg-white [&_select]:p-2">
-          <label>{{ l('Năm học', 'School year') }}<select name="year" [(ngModel)]="query.academicYear" (ngModelChange)="periodChanged()">@for (year of years(); track year) { <option [value]="year">{{ year }}</option> }</select></label>
-          <label>{{ l('Học kỳ', 'Semester') }}<select name="term" [(ngModel)]="query.term">@if (!semesterView()) { <option value="all">{{ l('Cả năm', 'Full year') }}</option> }<option value="hk1">{{ l('Học kỳ 1', 'Semester 1') }}</option><option value="hk2">{{ l('Học kỳ 2', 'Semester 2') }}</option></select></label>
-          <app-searchable-multi-select [label]="l('Môn học', 'Subjects')"
-            [searchPlaceholder]="l('Tìm và chọn môn…', 'Search and select subjects…')"
-            [emptySelectionLabel]="l('Tất cả môn', 'All subjects')" [options]="subjectChoices()"
-            [selected]="query.subjectIds" (selectedChange)="selectSubjects($event)" />
-          @if (!semesterView()) {
-          <app-searchable-multi-select
-            [label]="l('Sổ điểm / Master Class', 'Gradebook / Master Class')"
-            [searchPlaceholder]="l('Tìm lớp hoặc Master Class…', 'Search courses or Master Classes…')"
-            [emptySelectionLabel]="l('Chọn theo môn ở trên', 'Use subject selection')"
-            [multiple]="false" [options]="gradebookChoices()" [selected]="gradebook ? [gradebook] : []"
-            (selectedChange)="selectGradebook($event[0]?.toString() ?? '')" />
+      <div id="canvas-panel" role="tabpanel" aria-labelledby="canvas-tab" [hidden]="primary()" class="space-y-5">
+        @if (!primary()) {
+          <header class="flex flex-wrap items-start justify-between gap-3">
+            <div><p class="text-xs font-bold uppercase tracking-[0.15em] text-[#8a6811]">BCM · Canvas</p><h2 class="mt-2 text-3xl font-semibold">{{ l('Sổ điểm bộ môn', 'Subject gradebooks') }}</h2>
+              <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Xem điểm từng bài tập hoặc tổng hợp HS2, HS3 và ĐTB học kỳ theo môn.', 'View assignment details or semester midterms, finals and subject averages.') }}</p></div>
+            @if (options()?.canManageMasterClasses) { <button class="rounded-md border bg-white px-4 py-2 text-sm font-semibold" (click)="manage.set(!manage())">{{ l('Cấu hình Master Class', 'Configure Master Classes') }}</button> }
+          </header>
+          @if (error()) { <p role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-700">{{ error() }} <button class="underline" (click)="loadOptions()">{{ l('Tải lại', 'Reload') }}</button></p> }
+          @if (manage() && options()?.canManageMasterClasses) {
+            <form class="grid gap-4 rounded-xl border border-[#ded7e4] bg-white p-5" (ngSubmit)="saveMaster()">
+              <h3 class="text-lg font-semibold">{{ l('Gom các lớp Canvas thành một sổ điểm', 'Group Canvas classes into one gradebook') }}</h3>
+              <p class="text-sm text-[#6f6877]">{{ l('Chọn các lớp con đã được nhà trường xác nhận. Tên và dữ liệu gốc trên Canvas được giữ nguyên.', 'Select child courses confirmed by the school. Original Canvas names and data are preserved.') }}</p>
+              <label class="grid gap-1 text-sm">{{ l('Master Class', 'Master Class') }}<select class="rounded-md border p-2" name="editMaster" [ngModel]="editMasterId" (ngModelChange)="editMaster($event)"><option [ngValue]="null">{{ l('Tạo mới', 'Create new') }}</option>@for (master of options()?.masterClasses ?? []; track master.id) { <option [ngValue]="master.id">{{ master.name }}</option> }</select></label>
+              <div class="grid gap-4 sm:grid-cols-2"><label class="grid gap-1 text-sm">{{ l('Tên', 'Name') }}<input class="rounded-md border p-2" name="masterName" [(ngModel)]="masterName" required maxlength="255" /></label>
+                <label class="grid gap-1 text-sm">{{ l('Khối', 'Grade') }}<select class="rounded-md border p-2" name="masterGrade" [(ngModel)]="masterGrade" (ngModelChange)="masterCourses.set([])" required><option value="">—</option>@for (grade of allGrades; track grade) { <option [value]="grade">{{ grade }}</option> }</select></label></div>
+              <div class="grid max-h-72 gap-2 overflow-auto sm:grid-cols-2">@for (course of masterCourseChoices(); track course.id) {
+                <label class="flex items-center gap-2 rounded-md border p-3 text-sm"><input type="checkbox" class="accent-[#4b2070]" [checked]="masterCourses().includes(course.id)" (change)="toggleMasterCourse(course.id)" /><span>{{ course.name }} <span class="text-xs text-[#817589]">{{ course.enrollmentTermName }}</span></span></label>
+              }</div>
+              <div><button class="rounded-md bg-[#32124f] px-4 py-2 text-sm text-white disabled:opacity-50" [disabled]="savingMaster() || !masterCourses().length">{{ l('Lưu Master Class', 'Save Master Class') }}</button></div>
+            </form>
           }
-          <label>{{ l('Khối', 'Grade') }}<select name="grade" [(ngModel)]="query.grade" (ngModelChange)="query.homeroom = ''"><option value="">{{ l('Tất cả khối', 'All grades') }}</option>@for (grade of grades(); track grade) { <option [value]="grade">{{ grade }}</option> }</select></label>
-          <label>{{ l('Lớp chủ nhiệm', 'Homeroom') }}<select name="homeroom" [(ngModel)]="query.homeroom"><option value="">{{ l('Tất cả lớp', 'All classes') }}</option>@for (homeroom of homerooms(); track homeroom) { <option [value]="homeroom">{{ homeroom }}</option> }</select></label>
-          @if (!semesterView()) {
-          <label>{{ l('Hệ số / đầu điểm', 'Coefficient / assessment') }}<select name="category" [(ngModel)]="query.assessmentCategory">@for (category of categories; track category) { <option [value]="category">{{ category === 'all' ? l('Tất cả', 'All') : category === 'GPA' ? l('Nhóm bài tập GPA', 'GPA assignment group') : category }}</option> }</select></label>
-          <label>{{ l('Trạng thái nộp bài', 'Submission status') }}<select name="status" [(ngModel)]="query.status">@for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></label>
-          <label>{{ l('Tháng', 'Month') }}<select name="month" [(ngModel)]="query.month" (ngModelChange)="query.weekStart = null"><option [ngValue]="null">{{ l('Tất cả tháng', 'All months') }}</option>@for (month of months; track month) { <option [ngValue]="month">{{ monthLabel(month) }}</option> }</select></label>
-          <label>{{ l('Tuần', 'Week') }}<select name="week" [(ngModel)]="query.weekStart" [disabled]="query.month === null"><option [ngValue]="null">{{ l('Tất cả tuần', 'All weeks') }}</option>@for (week of weeks(); track week.value) { <option [ngValue]="week.value">{{ week.label }}</option> }</select></label>
-          <label>{{ l('Tìm bài tập', 'Find assignment') }}<input class="h-11 rounded-md border p-2" name="assignmentSearch" [(ngModel)]="assignmentSearch" (ngModelChange)="searchAssignments()" [disabled]="!gradebook" maxlength="100" /></label>
-          <label>{{ l('Bài tập', 'Assignment') }}<select name="assignment" [(ngModel)]="query.assignmentId" [disabled]="!gradebook"><option [ngValue]="null">{{ l('Tất cả bài tập', 'All assignments') }}</option>@for (assignment of assignments(); track assignment.id) { <option [ngValue]="assignment.id">{{ assignment.name }} · {{ assignment.courseName }}</option> }</select></label>
+          <div class="rounded-xl border border-[#ded7e4] bg-white">
+            <div class="grade-tabs view-tabs" role="tablist" [attr.aria-label]="l('Chế độ xem', 'View')"
+              (keydown)="navigateTabs($event, detailsTab, summaryTab)">
+              <button #detailsTab id="details-tab" type="button" role="tab" aria-controls="gradebook-panel"
+                [attr.aria-selected]="!semesterView()" [tabIndex]="semesterView() ? -1 : 0" (click)="switchView(false)">
+                {{ l('Chi tiết bài tập', 'Assignment details') }}
+              </button>
+              <button #summaryTab id="summary-tab" type="button" role="tab" aria-controls="gradebook-panel"
+                [attr.aria-selected]="semesterView()" [tabIndex]="semesterView() ? 0 : -1" (click)="switchView(true)">
+                {{ l('Tổng hợp điểm học kỳ', 'Semester summary') }}
+              </button>
+            </div>
+            <div id="gradebook-panel" role="tabpanel" [attr.aria-labelledby]="semesterView() ? 'summary-tab' : 'details-tab'">
+              <form class="p-5" (ngSubmit)="run(1)">
+                <div class="grid min-w-0 items-start gap-4 sm:grid-cols-2 xl:grid-cols-4 [&>*]:min-w-0 [&_label]:grid [&_label]:gap-1 [&_label]:text-sm [&_select]:h-11 [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:bg-white [&_select]:p-2">
+                  <label>{{ l('Năm học', 'School year') }}<select name="year" [(ngModel)]="query.academicYear" (ngModelChange)="periodChanged()">@for (year of years(); track year) { <option [value]="year">{{ year }}</option> }</select></label>
+                  <label>{{ l('Học kỳ', 'Semester') }}<select name="term" [(ngModel)]="query.term">@if (!semesterView()) { <option value="all">{{ l('Cả năm', 'Full year') }}</option> }<option value="hk1">{{ l('Học kỳ 1', 'Semester 1') }}</option><option value="hk2">{{ l('Học kỳ 2', 'Semester 2') }}</option></select></label>
+                  <app-searchable-multi-select [label]="l('Môn học', 'Subjects')"
+                    [searchPlaceholder]="l('Tìm và chọn môn…', 'Search and select subjects…')"
+                    [emptySelectionLabel]="l('Tất cả môn', 'All subjects')" [options]="subjectChoices()"
+                    [selected]="query.subjectIds" (selectedChange)="selectSubjects($event)" />
+                  @if (!semesterView()) {
+                  <app-searchable-multi-select
+                    [label]="l('Sổ điểm / Master Class', 'Gradebook / Master Class')"
+                    [searchPlaceholder]="l('Tìm lớp hoặc Master Class…', 'Search courses or Master Classes…')"
+                    [emptySelectionLabel]="l('Chọn theo môn ở trên', 'Use subject selection')"
+                    [multiple]="false" [options]="gradebookChoices()" [selected]="gradebook ? [gradebook] : []"
+                    (selectedChange)="selectGradebook($event[0]?.toString() ?? '')" />
+                  }
+                  <label>{{ l('Khối', 'Grade') }}<select name="grade" [(ngModel)]="query.grade" (ngModelChange)="query.homeroom = ''"><option value="">{{ l('Tất cả khối', 'All grades') }}</option>@for (grade of grades(); track grade) { <option [value]="grade">{{ grade }}</option> }</select></label>
+                  <label>{{ l('Lớp chủ nhiệm', 'Homeroom') }}<select name="homeroom" [(ngModel)]="query.homeroom"><option value="">{{ l('Tất cả lớp', 'All classes') }}</option>@for (homeroom of homerooms(); track homeroom) { <option [value]="homeroom">{{ homeroom }}</option> }</select></label>
+                  @if (!semesterView()) {
+                  <label>{{ l('Hệ số / đầu điểm', 'Coefficient / assessment') }}<select name="category" [(ngModel)]="query.assessmentCategory">@for (category of categories; track category) { <option [value]="category">{{ category === 'all' ? l('Tất cả', 'All') : category === 'GPA' ? l('Nhóm bài tập GPA', 'GPA assignment group') : category }}</option> }</select></label>
+                  <label>{{ l('Trạng thái nộp bài', 'Submission status') }}<select name="status" [(ngModel)]="query.status">@for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></label>
+                  <label>{{ l('Tháng', 'Month') }}<select name="month" [(ngModel)]="query.month" (ngModelChange)="query.weekStart = null"><option [ngValue]="null">{{ l('Tất cả tháng', 'All months') }}</option>@for (month of months; track month) { <option [ngValue]="month">{{ monthLabel(month) }}</option> }</select></label>
+                  <label>{{ l('Tuần', 'Week') }}<select name="week" [(ngModel)]="query.weekStart" [disabled]="query.month === null"><option [ngValue]="null">{{ l('Tất cả tuần', 'All weeks') }}</option>@for (week of weeks(); track week.value) { <option [ngValue]="week.value">{{ week.label }}</option> }</select></label>
+                  <label>{{ l('Tìm bài tập', 'Find assignment') }}<input class="h-11 rounded-md border p-2" name="assignmentSearch" [(ngModel)]="assignmentSearch" (ngModelChange)="searchAssignments()" [disabled]="!gradebook" maxlength="100" /></label>
+                  <label>{{ l('Bài tập', 'Assignment') }}<select name="assignment" [(ngModel)]="query.assignmentId" [disabled]="!gradebook"><option [ngValue]="null">{{ l('Tất cả bài tập', 'All assignments') }}</option>@for (assignment of assignments(); track assignment.id) { <option [ngValue]="assignment.id">{{ assignment.name }} · {{ assignment.courseName }}</option> }</select></label>
+                  }
+                </div>
+                @if (semesterView()) {
+                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS2 và HS3 theo thứ tự hạn nộp, giữ nguyên thang điểm từng bài. ĐTB lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'HS2 and HS3 retain their original scales in due-date order. Averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
+                } @else {
+                <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
+                }
+                <div class="mt-4 flex flex-wrap items-center gap-2">
+                  <button type="submit" class="rounded-md bg-[#32124f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="loading() || !options()">{{ semesterView() ? l('Xem bảng điểm', 'View summary') : l('Xem sổ điểm', 'View gradebook') }}</button>
+                  <button type="button" class="rounded-md border border-[#32124f] bg-white px-5 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="exporting() || loading() || !(semesterView() ? semesterData()?.totalCount : data()?.totalCount)" (click)="exportExcel()">{{ exporting() ? l('Đang xuất…', 'Exporting…') : l('Xuất Excel', 'Export Excel') }}</button>
+                </div>
+              </form>
+            </div>
+          </div>
+          @if (loading()) { <p role="status" class="p-5 text-sm">{{ l('Đang tải…', 'Loading…') }}</p> }
+          @if (semesterData(); as result) {
+            <div class="overflow-hidden rounded-xl border border-[#e5dce9] bg-white">
+              <h3 class="p-4 font-semibold">{{ applied?.academicYear }} · {{ applied?.term?.toUpperCase() }} · {{ subjectNames(applied) }}
+                @if (applied?.grade) { · {{ l('Khối', 'Grade') }} {{ applied?.grade }} }
+                @if (applied?.homeroom) { · {{ applied?.homeroom }} }
+              </h3>
+              <div class="overflow-auto"><table class="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3">
+                <thead class="bg-[#f5f0f8]"><tr>
+                  <th>{{ l('Mã HS', 'Student code') }}</th><th>{{ l('Họ tên', 'Name') }}</th>
+                  <th>{{ l('Khối', 'Grade') }}</th><th>{{ l('Lớp', 'Class') }}</th><th>{{ l('Môn học', 'Subject') }}</th>
+                  @for (slot of hs2Slots(); track slot) { <th>HS2 {{ l('lần', 'no.') }} {{ slot }}</th> }
+                  @for (slot of hs3Slots(); track slot) { <th>HS3 {{ l('lần', 'no.') }} {{ slot }}</th> }
+                  <th>{{ l('ĐTB', 'Average') }} {{ applied?.term?.toUpperCase() }}</th>
+                </tr></thead>
+                <tbody class="divide-y divide-[#eee8f1]">
+                  @for (row of result.items; track row) {
+                    <tr><td>{{ row.studentCode }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
+                      <td>{{ row.grade ?? '—' }}</td><td>{{ row.homeroom ?? '—' }}</td><td>{{ row.subject }}</td>
+                      @for (slot of hs2Slots(); track slot) { <td>{{ row.hs2[slot - 1] ?? '—' }}</td> }
+                      @for (slot of hs3Slots(); track slot) { <td>{{ row.hs3[slot - 1] ?? '—' }}</td> }
+                      <td class="bg-purple-50 font-semibold">{{ row.average ?? '—' }}</td></tr>
+                  } @empty { <tr><td [attr.colspan]="6 + result.hs2Count + result.hs3Count" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
+                </tbody>
+              </table></div>
+            </div>
           }
-        </div>
-        @if (semesterView()) {
-          <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS2 và HS3 theo thứ tự hạn nộp, giữ nguyên thang điểm từng bài. ĐTB lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'HS2 and HS3 retain their original scales in due-date order. Averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
-        } @else {
-        <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
+          @if (data(); as result) {
+            <div class="grid gap-3 sm:grid-cols-5">@for (card of summaryCards(result); track card.label) { <div class="rounded-xl border border-[#e5dce9] bg-white p-4"><p class="text-sm text-[#817589]">{{ card.label }}</p><p class="mt-2 text-2xl font-semibold">{{ card.value }}</p></div> }</div>
+            <div class="overflow-hidden rounded-xl border border-[#e5dce9] bg-white"><div class="overflow-auto"><table class="w-full min-w-[1250px] text-left text-sm"><thead class="bg-[#f5f0f8]"><tr>@for (heading of headings(); track heading) { <th class="px-4 py-3">{{ heading }}</th> }</tr></thead>
+              <tbody class="divide-y divide-[#eee8f1]">@for (row of result.items; track row.id) {
+                <tr><td class="px-4 py-3"><a class="font-semibold text-[#66358b]" [routerLink]="['/students', row.studentId]" [queryParams]="{ section: 'learning' }">{{ row.name }}</a><span class="block text-xs text-[#817589]">{{ row.studentCode }}</span></td><td class="px-4 py-3">{{ row.grade || '—' }} / {{ row.homeroom || '—' }}</td><td class="max-w-xs px-4 py-3">{{ row.courseName }}</td><td class="max-w-xs px-4 py-3">{{ row.assignment }}</td><td class="px-4 py-3">{{ row.assignmentGroup || '—' }}</td><td class="px-4 py-3 font-semibold">{{ row.score ?? '—' }} / {{ row.pointsPossible ?? '—' }}@if (row.letter) { <span class="block text-xs">{{ row.letter }}</span> }</td><td class="px-4 py-3">{{ rowStatus(row) }}</td><td class="whitespace-nowrap px-4 py-3">{{ date(row.dueAt) }}</td><td class="whitespace-nowrap px-4 py-3">{{ date(row.submittedAt) }}</td></tr>
+              } @empty { <tr><td colspan="9" class="p-8 text-center text-[#817589]">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }</tbody></table></div>
+            </div>
+          }
+          @if (semesterData() || data(); as result) {
+              <div class="flex justify-between border-t p-5 text-sm"><button [disabled]="result.page <= 1 || loading()" (click)="run(result.page - 1, true)">{{ l('Trước', 'Previous') }}</button><span>{{ result.totalCount }} · {{ result.page }} / {{ pages(result) }}</span><button [disabled]="result.page >= pages(result) || loading()" (click)="run(result.page + 1, true)">{{ l('Sau', 'Next') }}</button></div>
+          }
         }
-        <div class="mt-4 flex flex-wrap items-center gap-2">
-          <button type="submit" class="rounded-md bg-[#32124f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="loading() || !options()">{{ semesterView() ? l('Xem bảng điểm', 'View summary') : l('Xem sổ điểm', 'View gradebook') }}</button>
-          <button type="button" class="rounded-md border border-[#32124f] bg-white px-5 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="exporting() || loading() || !(semesterView() ? semesterData()?.totalCount : data()?.totalCount)" (click)="exportExcel()">{{ exporting() ? l('Đang xuất…', 'Exporting…') : l('Xuất Excel', 'Export Excel') }}</button>
-        </div>
-      </form>
-      @if (loading()) { <p role="status" class="p-5 text-sm">{{ l('Đang tải…', 'Loading…') }}</p> }
-      @if (semesterData(); as result) {
-        <div class="overflow-hidden rounded-xl border border-[#e5dce9] bg-white">
-          <h3 class="p-4 font-semibold">{{ applied?.academicYear }} · {{ applied?.term?.toUpperCase() }} · {{ subjectNames(applied) }}
-            @if (applied?.grade) { · {{ l('Khối', 'Grade') }} {{ applied?.grade }} }
-            @if (applied?.homeroom) { · {{ applied?.homeroom }} }
-          </h3>
-          <div class="overflow-auto"><table class="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3">
-            <thead class="bg-[#f5f0f8]"><tr>
-              <th>{{ l('Mã HS', 'Student code') }}</th><th>{{ l('Họ tên', 'Name') }}</th>
-              <th>{{ l('Khối', 'Grade') }}</th><th>{{ l('Lớp', 'Class') }}</th><th>{{ l('Môn học', 'Subject') }}</th>
-              @for (slot of hs2Slots(); track slot) { <th>HS2 {{ l('lần', 'no.') }} {{ slot }}</th> }
-              @for (slot of hs3Slots(); track slot) { <th>HS3 {{ l('lần', 'no.') }} {{ slot }}</th> }
-              <th>{{ l('ĐTB', 'Average') }} {{ applied?.term?.toUpperCase() }}</th>
-            </tr></thead>
-            <tbody class="divide-y divide-[#eee8f1]">
-              @for (row of result.items; track row) {
-                <tr><td>{{ row.studentCode }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
-                  <td>{{ row.grade ?? '—' }}</td><td>{{ row.homeroom ?? '—' }}</td><td>{{ row.subject }}</td>
-                  @for (slot of hs2Slots(); track slot) { <td>{{ row.hs2[slot - 1] ?? '—' }}</td> }
-                  @for (slot of hs3Slots(); track slot) { <td>{{ row.hs3[slot - 1] ?? '—' }}</td> }
-                  <td class="bg-purple-50 font-semibold">{{ row.average ?? '—' }}</td></tr>
-              } @empty { <tr><td [attr.colspan]="6 + result.hs2Count + result.hs3Count" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
-            </tbody>
-          </table></div>
-        </div>
-      }
-      @if (data(); as result) {
-        <div class="grid gap-3 sm:grid-cols-5">@for (card of summaryCards(result); track card.label) { <div class="rounded-xl border border-[#e5dce9] bg-white p-4"><p class="text-sm text-[#817589]">{{ card.label }}</p><p class="mt-2 text-2xl font-semibold">{{ card.value }}</p></div> }</div>
-        <div class="overflow-hidden rounded-xl border border-[#e5dce9] bg-white"><div class="overflow-auto"><table class="w-full min-w-[1250px] text-left text-sm"><thead class="bg-[#f5f0f8]"><tr>@for (heading of headings(); track heading) { <th class="px-4 py-3">{{ heading }}</th> }</tr></thead>
-          <tbody class="divide-y divide-[#eee8f1]">@for (row of result.items; track row.id) {
-            <tr><td class="px-4 py-3"><a class="font-semibold text-[#66358b]" [routerLink]="['/students', row.studentId]" [queryParams]="{ section: 'learning' }">{{ row.name }}</a><span class="block text-xs text-[#817589]">{{ row.studentCode }}</span></td><td class="px-4 py-3">{{ row.grade || '—' }} / {{ row.homeroom || '—' }}</td><td class="max-w-xs px-4 py-3">{{ row.courseName }}</td><td class="max-w-xs px-4 py-3">{{ row.assignment }}</td><td class="px-4 py-3">{{ row.assignmentGroup || '—' }}</td><td class="px-4 py-3 font-semibold">{{ row.score ?? '—' }} / {{ row.pointsPossible ?? '—' }}@if (row.letter) { <span class="block text-xs">{{ row.letter }}</span> }</td><td class="px-4 py-3">{{ rowStatus(row) }}</td><td class="whitespace-nowrap px-4 py-3">{{ date(row.dueAt) }}</td><td class="whitespace-nowrap px-4 py-3">{{ date(row.submittedAt) }}</td></tr>
-          } @empty { <tr><td colspan="9" class="p-8 text-center text-[#817589]">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }</tbody></table></div>
-        </div>
-      }
-      @if (semesterData() || data(); as result) {
-          <div class="flex justify-between border-t p-5 text-sm"><button [disabled]="result.page <= 1 || loading()" (click)="run(result.page - 1, true)">{{ l('Trước', 'Previous') }}</button><span>{{ result.totalCount }} · {{ result.page }} / {{ pages(result) }}</span><button [disabled]="result.page >= pages(result) || loading()" (click)="run(result.page + 1, true)">{{ l('Sau', 'Next') }}</button></div>
-      }
-      }
+      </div>
     </section>
   `,
+  styles: [`
+    .grade-tabs {
+      display: flex;
+      border-bottom: 1px solid #ded7e4;
+    }
+    .grade-tabs button {
+      flex: 0 1 auto;
+      min-height: 46px;
+      padding: 10px 20px;
+      font-size: 0.9375rem;
+      line-height: 1.35;
+      font-weight: 500;
+      color: #6f6877;
+      transition: background-color 150ms, color 150ms;
+    }
+    .grade-tabs button:hover {
+      color: #32124f;
+      background: #f5eff9;
+    }
+    .grade-tabs button:focus-visible {
+      outline: 2px solid #b78a18;
+      outline-offset: -4px;
+    }
+    .grade-tabs button[aria-selected="true"] { font-weight: 650; }
+    .source-tabs {
+      gap: 4px;
+      border-color: #32124f;
+    }
+    .source-tabs button { border-radius: 10px 10px 0 0; }
+    .source-tabs button[aria-selected="true"] {
+      background: #32124f;
+      color: white;
+    }
+    .view-tabs { padding: 0 12px; }
+    .view-tabs button {
+      position: relative;
+      min-height: 52px;
+      padding-inline: 16px;
+      border-radius: 8px 8px 0 0;
+    }
+    .view-tabs button[aria-selected="true"] { color: #55247e; }
+    .view-tabs button[aria-selected="true"]::after {
+      content: '';
+      position: absolute;
+      inset: auto 10px -1px;
+      height: 3px;
+      border-radius: 3px 3px 0 0;
+      background: currentColor;
+    }
+    @media (max-width: 540px) {
+      .grade-tabs { padding: 0; }
+      .grade-tabs button { flex: 1 1 0; padding: 10px 6px; font-size: 0.875rem; text-wrap: balance; }
+    }
+  `],
 })
 export class SubjectGradebooksComponent implements OnInit {
   readonly semesterView = signal(false);
@@ -199,6 +270,20 @@ export class SubjectGradebooksComponent implements OnInit {
     if (this.query.masterClassId) params = params.set('masterClassId', this.query.masterClassId);
     this.http.get<Assignment[]>(`${this.base}/assignments`, { params }).subscribe({ next: data => { if (generation === this.assignmentGeneration) this.assignments.set(data); }, error: () => this.error.set(this.l('Không tải được danh sách bài tập.', 'Unable to load assignments.')) });
   }
+  navigateTabs(event: KeyboardEvent, first: HTMLButtonElement, last: HTMLButtonElement): void {
+    let target: HTMLButtonElement;
+    switch (event.key) {
+      case 'Home': target = first; break;
+      case 'End': target = last; break;
+      case 'ArrowLeft':
+      case 'ArrowRight': target = event.target === first ? last : first; break;
+      default: return;
+    }
+    event.preventDefault();
+    target.focus();
+    target.click();
+  }
+
   switchView(semester: boolean): void {
     if (this.semesterView() === semester) return;
     this.generation++;
