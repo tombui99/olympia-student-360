@@ -41,8 +41,7 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
       <header class="flex flex-wrap items-start justify-between gap-3">
         <div><p class="text-xs font-bold uppercase tracking-[0.15em] text-[#8a6811]">BCM · Canvas</p><h2 class="mt-2 text-3xl font-semibold">{{ l('Sổ điểm bộ môn', 'Subject gradebooks') }}</h2>
           <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Xem điểm từng bài tập hoặc tổng hợp HS2, HS3 và ĐTB học kỳ theo môn.', 'View assignment details or semester midterms, finals and subject averages.') }}</p></div>
-        <div class="flex gap-2">@if (options()?.canManageMasterClasses) { <button class="rounded-md border bg-white px-4 py-2 text-sm font-semibold" (click)="manage.set(!manage())">{{ l('Cấu hình Master Class', 'Configure Master Classes') }}</button> }
-          <button class="rounded-md bg-[#32124f] px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" [disabled]="exporting() || loading() || !(semesterView() ? semesterData()?.totalCount : data()?.totalCount)" (click)="exportExcel()">{{ exporting() ? l('Đang xuất…', 'Exporting…') : l('Xuất Excel', 'Export Excel') }}</button></div>
+        @if (options()?.canManageMasterClasses) { <button class="rounded-md border bg-white px-4 py-2 text-sm font-semibold" (click)="manage.set(!manage())">{{ l('Cấu hình Master Class', 'Configure Master Classes') }}</button> }
       </header>
       @if (error()) { <p role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-700">{{ error() }} <button class="underline" (click)="loadOptions()">{{ l('Tải lại', 'Reload') }}</button></p> }
       @if (manage() && options()?.canManageMasterClasses) {
@@ -96,7 +95,10 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
         } @else {
         <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
         }
-        <button class="mt-4 rounded-md bg-[#32124f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="loading() || !options()">{{ semesterView() ? l('Xem bảng điểm', 'View summary') : l('Xem sổ điểm', 'View gradebook') }}</button>
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <button type="submit" class="rounded-md bg-[#32124f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="loading() || !options()">{{ semesterView() ? l('Xem bảng điểm', 'View summary') : l('Xem sổ điểm', 'View gradebook') }}</button>
+          <button type="button" class="rounded-md border border-[#32124f] bg-white px-5 py-2.5 text-sm font-semibold text-[#32124f] disabled:opacity-50" [disabled]="exporting() || loading() || !(semesterView() ? semesterData()?.totalCount : data()?.totalCount)" (click)="exportExcel()">{{ exporting() ? l('Đang xuất…', 'Exporting…') : l('Xuất Excel', 'Export Excel') }}</button>
+        </div>
       </form>
       @if (loading()) { <p role="status" class="p-5 text-sm">{{ l('Đang tải…', 'Loading…') }}</p> }
       @if (semesterData(); as result) {
