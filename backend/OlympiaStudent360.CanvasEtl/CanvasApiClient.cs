@@ -145,7 +145,8 @@ internal sealed partial class CanvasApiClient
     public async Task<List<CanvasSubmissionDto>> GetSubmissions(
         long courseId,
         IReadOnlyCollection<long> studentIds,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyCollection<long>? assessmentIds = null)
     {
         if (studentIds.Count == 0)
         {
@@ -153,6 +154,8 @@ internal sealed partial class CanvasApiClient
         }
 
         var submissions = new List<CanvasSubmissionDto>();
+        var assessmentFilters = (assessmentIds ?? Array.Empty<long>()).Distinct().Order().Chunk(20)
+            .Select(ids => string.Concat(ids.Select(id => $"&assignment_ids[]={id}"))).ToArray();
         // Keep URLs bounded while ensuring Canvas never returns records for former students.
         foreach (var studentBatch in studentIds.Distinct().Order().Chunk(50))
         {
@@ -177,6 +180,11 @@ internal sealed partial class CanvasApiClient
             await Task.WhenAll(submittedTask, gradedTask);
             submissions.AddRange(await submittedTask);
             submissions.AddRange(await gradedTask);
+
+            // Grades can predate a student's first eligible enrollment, or be posted long
+            // after grading. Re-read midterms and finals for this roster without a time cutoff.
+            foreach (var filter in assessmentFilters)
+                submissions.AddRange(await GetAll<CanvasSubmissionDto>(path + filter, cancellationToken));
         }
 
         return submissions

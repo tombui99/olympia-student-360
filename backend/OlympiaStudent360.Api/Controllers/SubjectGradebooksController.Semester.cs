@@ -45,15 +45,20 @@ public sealed partial class SubjectGradebooksController
         var (start, end) = DashboardPeriodNormalizer.AcademicYearRange(request.AcademicYear);
         var period = await new CanvasReportingPeriodService(db).ResolveAsync(request.AcademicYear, request.Term);
 
-        // Keep the gradebook's student-specific due dates and published assignment scope.
+        // Prefer the student's due date. An undated assessment needs both a known school year
+        // and an explicit semester in its Canvas group, e.g. HK1-HS2 or CHK1.
+        var yearCourses = directory.Where(c => c.EnrollmentTermName != null &&
+                DashboardPeriodNormalizer.AcademicYear(c.EnrollmentTermName) == request.AcademicYear)
+            .Select(c => c.CanvasCourseId).ToHashSet();
         var submissions = db.CanvasSubmissions.AsNoTracking().Where(s => s.StudentProfileId != null &&
             students.Any(student => student.Id == s.StudentProfileId) &&
             courses.Any(course => course.CanvasCourseId == s.CanvasCourseId) &&
             s.Assignment != null && s.Assignment.Published && s.Assignment.AssignmentGroupName != null &&
-            (s.CachedDueDate ?? s.Assignment.DueAt) >= period.Start &&
-            (s.CachedDueDate ?? s.Assignment.DueAt) < period.End &&
-            (s.CachedDueDate ?? s.Assignment.DueAt) >= start &&
-            (s.CachedDueDate ?? s.Assignment.DueAt) < end);
+            ((s.CachedDueDate ?? s.Assignment.DueAt) == null ||
+                (s.CachedDueDate ?? s.Assignment.DueAt) >= period.Start &&
+                (s.CachedDueDate ?? s.Assignment.DueAt) < period.End &&
+                (s.CachedDueDate ?? s.Assignment.DueAt) >= start &&
+                (s.CachedDueDate ?? s.Assignment.DueAt) < end));
         var names = await submissions.Select(s => s.Assignment!.AssignmentGroupName).Distinct().ToListAsync(ct);
         var groups = names.OfType<string>().Where(n => CanvasReportFilters.CategoryForGroup(n) is "HS2" or "HS3").ToList();
         var marks = await submissions.WhereMatchesAny(s => s.Assignment!.AssignmentGroupName, groups)
@@ -61,7 +66,9 @@ public sealed partial class SubjectGradebooksController
             {
                 Student = s.StudentProfileId!.Value, s.CanvasCourseId,
                 Group = s.Assignment!.AssignmentGroupName,
-                Mark = s.Excused != true && s.WorkflowState == "graded" ? s.Score : null
+                Due = s.CachedDueDate ?? s.Assignment!.DueAt,
+                Possible = s.Assignment!.PointsPossible,
+                Score = s.Excused != true && s.WorkflowState == "graded" ? s.Score : null
             }).ToListAsync(ct);
 
         // Unlike whole transcripts, these queries must retain the viewer's Canvas course filters.
@@ -94,7 +101,9 @@ public sealed partial class SubjectGradebooksController
             .Where(x => int.TryParse(x.Grade, out var grade) && grade is >= 5 and <= 12)
             .ToLookup(x => (Student: x.Mark.StudentProfileId!.Value, Subject: subjects[x.Mark.CanvasCourseId].Code),
                 x => x.Mark);
-        var assessments = marks.Where(m => subjects.ContainsKey(m.CanvasCourseId))
+        var assessments = marks.Where(m => subjects.ContainsKey(m.CanvasCourseId) &&
+                (m.Due.HasValue || yearCourses.Contains(m.CanvasCourseId) &&
+                    DashboardPeriodNormalizer.Term(m.Group!) == request.Term))
             .ToLookup(m => (m.Student, Subject: subjects[m.CanvasCourseId].Code));
         var people = await students.Select(s => new { s.Id, Code = s.SISStudentCode ?? s.SISUserId,
             s.Email, s.SISUserId, s.FullName, Grade = s.GradeLevel ?? s.CanvasGradeLevel, s.Homeroom })
@@ -105,7 +114,8 @@ public sealed partial class SubjectGradebooksController
         foreach (var key in results.Select(g => g.Key).Union(assessments.Select(g => g.Key)))
         {
             if (!people.TryGetValue(key.Student, out var student)) continue;
-            var work = assessments[key].ToLookup(m => CanvasReportFilters.CategoryForGroup(m.Group));
+            var work = assessments[key].ToLookup(m => CanvasReportFilters.CategoryForGroup(m.Group),
+                m => (m.Score, m.Possible));
             var courseCodes = assessments[key].Select(m => m.CanvasCourseId)
                 .Union(results[key].Select(m => m.CanvasCourseId))
                 .Select(id => codes[id]).OfType<string>().Where(code => code.Length > 0)
@@ -113,7 +123,8 @@ public sealed partial class SubjectGradebooksController
             var average = TranscriptMarks.WeightedAverage(results[key].Select(m => (m.Average, m.RecordCount)));
             rows.Add(new SemesterGradeRow(student.Id, student.Code, SchoolUsername(student.Email, student.SISUserId),
                 student.FullName, student.Grade, student.Homeroom, labels[key.Subject], string.Join(", ", courseCodes),
-                work["HS2"].Average(m => m.Mark), work["HS3"].Average(m => m.Mark), average));
+                AssessmentMean(work["HS2"]), AssessmentMean(work["HS3"]),
+                average.HasValue ? RoundMark((decimal)average.Value / 10m) : null));
         }
         var ordered = rows.OrderBy(r => r.Homeroom).ThenBy(r => r.Name).ThenBy(r => r.StudentId)
             .ThenBy(r => r.Subject).ToList();
@@ -126,6 +137,24 @@ public sealed partial class SubjectGradebooksController
         return Ok(new { Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
             TotalCount = rows.Count, Page = page, request.PageSize });
     }
+
+    // Canvas stores raw points per assignment, while transcript course scores are percentages.
+    // Normalize before the arithmetic mean so a 50-point assessment carries the same weight as a 10-point one.
+    internal static double? AssessmentMean(IEnumerable<(double? Score, double? Possible)> marks)
+    {
+        decimal total = 0;
+        var count = 0;
+        foreach (var (score, possible) in marks)
+        {
+            if (score is null || possible is null or <= 0) continue;
+            total += (decimal)score.Value * 10m / (decimal)possible.Value;
+            count++;
+        }
+        return count == 0 ? null : RoundMark(total / count);
+    }
+
+    private static double RoundMark(decimal value) =>
+        (double)Math.Round(value, 1, MidpointRounding.AwayFromZero);
 
     private static string SchoolUsername(string? email, string sisUserId)
     {

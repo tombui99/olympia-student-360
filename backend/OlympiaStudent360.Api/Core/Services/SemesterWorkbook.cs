@@ -17,6 +17,15 @@ internal static class SemesterWorkbook
         {
             var book = document.AddWorkbookPart();
             book.Workbook = new Workbook();
+            var styles = book.AddNewPart<WorkbookStylesPart>();
+            styles.Stylesheet = new Stylesheet(
+                new NumberingFormats(new NumberingFormat { NumberFormatId = 164, FormatCode = "0.0" }),
+                new Fonts(new Font()),
+                new Fills(new Fill(new PatternFill { PatternType = PatternValues.None }),
+                    new Fill(new PatternFill { PatternType = PatternValues.Gray125 })),
+                new Borders(new Border()),
+                new CellStyleFormats(new CellFormat()),
+                new CellFormats(new CellFormat(), new CellFormat { NumberFormatId = 164, ApplyNumberFormat = true }));
             var sheet = book.AddNewPart<WorksheetPart>();
             book.Workbook.AppendChild(new Sheets()).Append(new Sheet
             {
@@ -70,6 +79,6 @@ internal static class SemesterWorkbook
     };
 
     private static Cell Number(double? value) => value.HasValue
-        ? new Cell { CellValue = new CellValue(value.Value.ToString(CultureInfo.InvariantCulture)) }
+        ? new Cell { StyleIndex = 1, CellValue = new CellValue(value.Value.ToString("0.0", CultureInfo.InvariantCulture)) }
         : new Cell();
 }

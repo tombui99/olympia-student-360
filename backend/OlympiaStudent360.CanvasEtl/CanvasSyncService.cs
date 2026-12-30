@@ -265,12 +265,19 @@ internal sealed partial class CanvasSyncService
         var sectionsTask = _canvas.GetSections(course.Id, cancellationToken);
         var groupsTask = _canvas.GetAssignmentGroups(course.Id, cancellationToken);
         var gradingPeriodsTask = _canvas.GetGradingPeriods(course.Id, cancellationToken);
+        await Task.WhenAll(assignmentsTask, groupsTask, sectionsTask, gradingPeriodsTask);
+        var assignments = await assignmentsTask;
+        var groups = await groupsTask;
+        var assessmentGroups = groups
+            .Where(group => CanvasReportFilters.CategoryForGroup(group.Name) is "HS2" or "HS3")
+            .Select(group => group.Id).ToHashSet();
+        var assessmentIds = assignments.Where(a => a.Published && a.AssignmentGroupId.HasValue &&
+                assessmentGroups.Contains(a.AssignmentGroupId.Value))
+            .Select(a => a.Id).ToArray();
         var submissionsTask = _canvas.GetSubmissions(
             course.Id,
             activeEnrollments.Select(enrollment => enrollment.UserId).Distinct().ToArray(),
-            cancellationToken);
-        await Task.WhenAll(
-            assignmentsTask, sectionsTask, groupsTask, gradingPeriodsTask, submissionsTask);
+            cancellationToken, assessmentIds);
 
         var gradingPeriods = (await gradingPeriodsTask)
             .Where(period => GradingPeriodOverlapsCourseTerm(period, course))
@@ -284,8 +291,8 @@ internal sealed partial class CanvasSyncService
         return new CanvasCourseData(
             course,
             await sectionsTask,
-            await assignmentsTask,
-            await groupsTask,
+            assignments,
+            groups,
             activeEnrollments,
             (await Task.WhenAll(gradingPeriodTasks)).ToList(),
             await submissionsTask,

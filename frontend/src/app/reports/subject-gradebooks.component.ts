@@ -105,7 +105,7 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                   }
                 </div>
                 @if (semesterView()) {
-                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS2 (giữa kỳ) và HS3 (cuối kỳ) là trung bình cộng các bài đã chấm trong từng nhóm, bỏ qua bài được miễn. ĐTB học kỳ lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'HS2 (midterm) and HS3 (final) show the arithmetic mean of graded, non-excused assignments in each group. Semester averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
+                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('Điểm hiển thị theo thang 10, làm tròn đến một chữ số thập phân. HS2 và HS3 lấy trung bình cộng sau khi quy đổi từng bài theo điểm tối đa. Bỏ qua bài được miễn, chưa chấm hoặc thiếu thang điểm. ĐTB học kỳ lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'All marks use a 10-point scale with one decimal place. HS2 and HS3 average individually scaled marks, excluding excused, ungraded or unscalable work. Semester averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
                 } @else {
                 <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
                 }
@@ -137,8 +137,8 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                     <tr><td>{{ row.studentCode }}</td><td>{{ row.sisId || '—' }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
                       <td>{{ row.grade ?? '—' }}</td><td>{{ row.homeroom ?? '—' }}</td><td>{{ row.subject }}</td>
                       <td>{{ row.canvasCourseCode || '—' }}</td>
-                      <td>{{ row.hs2 ?? '—' }}</td><td>{{ row.hs3 ?? '—' }}</td>
-                      <td class="bg-purple-50 font-semibold">{{ row.average ?? '—' }}</td></tr>
+                      <td>{{ row.hs2?.toFixed(1) ?? '—' }}</td><td>{{ row.hs3?.toFixed(1) ?? '—' }}</td>
+                      <td class="bg-purple-50 font-semibold">{{ row.average?.toFixed(1) ?? '—' }}</td></tr>
                   } @empty { <tr><td colspan="10" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
                 </tbody>
               </table></div>
@@ -318,6 +318,18 @@ export class SubjectGradebooksComponent implements OnInit {
     this.http.post<Page | SemesterPage>(`${this.base}/${endpoint}`, {...filters, page, pageSize: 20}).subscribe({
       next: result => {
         if (generation !== this.generation) return;
+        // Frontend and API deploy independently. Older reports return arrays of assignment marks.
+        if (!('summary' in result) && result.items.some(row =>
+          !('sisId' in row) || !('canvasCourseCode' in row) || Array.isArray(row.hs2) || Array.isArray(row.hs3))) {
+          this.semesterData.set(null);
+          this.applied = null;
+          this.loading.set(false);
+          this.error.set(this.l(
+            'Máy chủ đang trả về bảng điểm phiên bản cũ, thiếu SIS_ID và mã lớp Canvas. Vui lòng liên hệ quản trị viên để cập nhật máy chủ.',
+            'The server returned an older grade report without SIS_ID and Canvas course codes. Please contact an administrator to update the API.'
+          ));
+          return;
+        }
         this.applied = query;
         if ('summary' in result) this.data.set(result);
         else this.semesterData.set(result);

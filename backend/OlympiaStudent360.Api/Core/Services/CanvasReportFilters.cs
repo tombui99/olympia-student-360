@@ -52,8 +52,8 @@ public static class CanvasReportFilters
     {
         if (string.IsNullOrWhiteSpace(groupName)) return null;
         var label = NormalizeGroupLabel(groupName);
-        // Both midterm assignment groups use coefficient 2, regardless of semester.
         if (label is "ghk1" or "ghk2") return "HS2";
+        if (label is "chk1" or "chk2") return "HS3";
         var coefficients = CoefficientGroupPattern.Matches(label)
             .Select(match => match.Groups[1].Value).Distinct().ToList();
         var hasGpa = GpaGroupPattern.IsMatch(label);

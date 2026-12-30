@@ -122,6 +122,11 @@ Purpose: perform the normal daily synchronization.
 Incremental submission responses are partial, so an incremental run never deletes an older
 submission merely because it was absent from that partial response.
 
+The daily sync also re-reads published HS2 and HS3 assignments for the current roster using
+`assignment_ids[]` without a date cutoff. This recovers older marks when a student becomes
+eligible after grading. The import merges duplicates by submission ID. A full sync already
+reads all assignments and skips the additional requests.
+
 ### `--reconcile-days=N`
 
 Purpose: catch late grading corrections and other changes that arrive outside the daily overlap.

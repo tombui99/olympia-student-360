@@ -88,6 +88,15 @@ public sealed partial class MySqlResilienceTests
             visit => visit.Student, visit => visit.ClassName).ToListAsync());
     }
 
+    [Fact]
+    public void SemesterAssessmentMarksUseEqualWeightAndRoundOnlyAfterScaling()
+    {
+        Assert.Equal(9d, SubjectGradebooksController.AssessmentMean([(45, 50)]));
+        Assert.Equal(8.4d, SubjectGradebooksController.AssessmentMean([(45, 50), (7.7, 10)]));
+        Assert.Equal(4.5d, SubjectGradebooksController.AssessmentMean([(45, 50), (0, 10), (null, 10)]));
+        Assert.Null(SubjectGradebooksController.AssessmentMean([(null, 10), (5, 0), (5, null)]));
+    }
+
     [MySqlFact]
     public async Task GradebookAssignmentChoicesRespectStudentScopeAndDateFiltersRequireDueDates()
     {

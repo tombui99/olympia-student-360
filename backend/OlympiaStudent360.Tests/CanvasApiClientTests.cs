@@ -69,6 +69,39 @@ public sealed class CanvasApiClientTests
         Assert.Equal(1, client.RetryCount);
     }
 
+    [Fact]
+    public async Task IncrementalSyncRecoversOlderAssessmentsForSelectedStudentsWithoutDuplicatingRecentGrades()
+    {
+        var queries = new List<string>();
+        using var handler = new Handler((request, _) =>
+        {
+            var query = Uri.UnescapeDataString(request.RequestUri!.Query);
+            queries.Add(query);
+            const string recent = """{"id":101,"user_id":7,"assignment_id":11,"score":9,"graded_at":"2026-12-12T12:00:00Z"}""";
+            const string older = """{"id":102,"user_id":7,"assignment_id":12,"score":45,"graded_at":"2026-10-01T12:00:00Z"}""";
+            var body = query.Contains("assignment_ids[]") ? $"[{recent},{older}]" :
+                query.Contains("graded_since=") ? $"[{recent}]" : "[]";
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
+        });
+        using var http = new HttpClient(handler);
+        var client = new CanvasApiClient(http, new CanvasEtlOptions
+        {
+            BaseUri = new Uri("https://canvas.test"), AccessToken = "test-token", AccountId = "1",
+            SinceUtc = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero)
+        });
+
+        var submissions = await client.GetSubmissions(100, [7], default, [11, 12]);
+
+        Assert.Equal(2, submissions.Count);
+        Assert.Equal(45d, Assert.Single(submissions, s => s.AssignmentId == 12).Score);
+        Assert.Equal(3, queries.Count);
+        Assert.All(queries, query => Assert.Contains("student_ids[]=7", query));
+        var backfill = Assert.Single(queries, q => q.Contains("assignment_ids[]"));
+        Assert.Contains("assignment_ids[]=11", backfill);
+        Assert.Contains("assignment_ids[]=12", backfill);
+        Assert.DoesNotContain("_since=", backfill);
+    }
+
     private static CanvasApiClient Client(HttpClient http, int concurrency) => new(http, new CanvasEtlOptions
     {
         BaseUri = new Uri("https://canvas.test"), AccessToken = "test-token", AccountId = "1",
