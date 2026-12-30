@@ -10,6 +10,7 @@ using OlympiaStudent360.Api.Core.DTOs;
 using OlympiaStudent360.Api.Core.Entities;
 using OlympiaStudent360.Api.Core.Services;
 using OlympiaStudent360.Api.Data;
+using static OlympiaStudent360.Api.Core.Services.TranscriptMarks;
 
 namespace OlympiaStudent360.Api.Controllers;
 
@@ -23,7 +24,6 @@ public class TranscriptsController(
     IMemoryCache? cache = null,
     InFlightRequestCoalescer? requests = null) : ControllerBase
 {
-    private static readonly JsonSerializerOptions RecordJsonOptions = new(JsonSerializerDefaults.Web);
     // Whole transcripts are unavailable to subject-restricted viewers. All entry points enforce
     // CanAccessTranscripts, then retain the existing student scope and efficient transcript joins.
     // Skipping redundant department filters here avoids correlated probes over historical scores.
@@ -62,7 +62,7 @@ public class TranscriptsController(
         model.Revision++;
         model.TranscriptName = string.IsNullOrWhiteSpace(model.TranscriptName) ? null : model.TranscriptName.Trim();
         model.Notes = model.Notes?.Trim();
-        saved.RecordJson = JsonSerializer.Serialize(model, RecordJsonOptions);
+        saved.RecordJson = JsonSerializer.Serialize(model, TranscriptMarks.RecordJsonOptions);
         saved.Revision = model.Revision;
         saved.UpdatedAt = DateTime.UtcNow;
         saved.UpdatedBy = User.Identity?.Name ?? userAccess.Current.UserId ?? "Staff";
@@ -76,35 +76,6 @@ public class TranscriptsController(
             return Conflict(new { Message = "The transcript was created by another user. Reload before saving." });
         }
         return Ok(model);
-    }
-
-    private static TranscriptRecordDto ReadRecord(StudentTranscriptRecord? record)
-    {
-        if (record == null) return new();
-        var value = JsonSerializer.Deserialize<TranscriptRecordDto>(record.RecordJson, RecordJsonOptions) ?? new();
-        value.Revision = record.Revision;
-        return value;
-    }
-
-    private IQueryable<CanvasCourseScore> WithAssessmentEvidence(IQueryable<CanvasCourseScore> scores)
-    {
-        // Materialize one set of qualified IDs in SQL. An OR + correlated EXISTS makes MySQL
-        // repeat a student-wide submission lookup for every score and for every aggregate query.
-        var overridden = scores.Where(score => score.EnrollmentOverrideScore != null || score.GradesOverrideScore != null)
-            .Select(score => score.Id);
-        var graded = TranscriptSubmissions.AsNoTracking().Where(submission => submission.StudentProfileId != null && submission.Score != null &&
-            submission.Excused != true && submission.Assignment != null &&
-            !submission.Assignment.OmitFromFinalGrade && submission.Assignment.PointsPossible > 0);
-        var supported = from score in scores
-            where score.EnrollmentOverrideScore == null && score.GradesOverrideScore == null
-            join submission in graded on new { Student = score.StudentProfileId!.Value, Course = score.Enrollment!.CanvasCourseId }
-                equals new { Student = submission.StudentProfileId!.Value, Course = submission.CanvasCourseId }
-            where (score.GradingPeriodStartDate == null ||
-                    (submission.Assignment!.DueAt ?? submission.CachedDueDate ?? submission.GradedAt) >= score.GradingPeriodStartDate) &&
-                (score.GradingPeriodEndDate == null ||
-                    (submission.Assignment!.DueAt ?? submission.CachedDueDate ?? submission.GradedAt) <= score.GradingPeriodEndDate)
-            select score.Id;
-        return scores.Join(overridden.Union(supported), score => score.Id, id => id, (score, _) => score);
     }
 
     private static readonly Regex ClassNamePattern = new(
@@ -380,14 +351,7 @@ public class TranscriptsController(
         var authored = recordRows.ToDictionary(row => row.StudentProfileId, ReadRecord);
         var selectedRecord = studentId.HasValue && authored.TryGetValue(studentId.Value, out var savedRecord)
             ? savedRecord : new TranscriptRecordDto();
-        var scores = userAccess.ApplyStudentScope(TranscriptScores.AsNoTracking(), score => score.Student!)
-            .Where(score =>
-                (score.GradingPeriodStartDate == null || score.GradingPeriodStartDate <= DateTime.UtcNow) &&
-                score.Enrollment!.Course!.EnrollmentTermName != null &&
-                score.Enrollment.Course.EnrollmentTermName != "" &&
-                score.Student != null &&
-                (score.EnrollmentOverrideScore != null || score.GradesOverrideScore != null ||
-                    score.CurrentScore != null || score.FinalScore != null));
+        var scores = EligibleScores(userAccess.ApplyStudentScope(TranscriptScores.AsNoTracking(), score => score.Student!));
         if (studentId != null)
             scores = scores.Where(score => score.StudentProfileId == studentId.Value);
         if (academicYear != null || gradeLevel != null)
@@ -400,13 +364,7 @@ public class TranscriptsController(
                 course.EnrollmentTermName }).ToListAsync(cancellationToken);
             if (academicYear != null)
             {
-                var terms = directory.Select(course => course.EnrollmentTermName).OfType<string>().Distinct().ToArray();
-                var aliases = terms.Where(term => DashboardPeriodNormalizer.AcademicYear(term) == academicYear).Append(academicYear);
-                var otherYears = terms.Where(term => DashboardPeriodNormalizer.IsAcademicYear(term) && DashboardPeriodNormalizer.AcademicYear(term) != academicYear);
-                var (start, end) = DashboardPeriodNormalizer.AcademicYearRange(academicYear);
-                scores = scores.WhereMatchesNone(score => score.Enrollment!.Course!.EnrollmentTermName, otherYears)
-                    .WhereMatchesAny(score => score.Enrollment!.Course!.EnrollmentTermName, aliases,
-                        score => score.GradingPeriodEndDate >= start && score.GradingPeriodEndDate < end);
+                scores = ForAcademicYear(scores, directory.Select(course => course.EnrollmentTermName), academicYear);
             }
             if (gradeLevel != null)
             {
@@ -425,58 +383,17 @@ public class TranscriptsController(
         var availableYears = studentId.HasValue ? (await scores.Select(score => new {
             Year = score.Enrollment!.Course!.EnrollmentTermName!, End = score.GradingPeriodEndDate }).Distinct().ToListAsync(cancellationToken))
             .Select(row => DashboardPeriodNormalizer.AcademicYear(row.Year, row.End)).Where(DashboardPeriodNormalizer.IsAcademicYear).Distinct().ToList() : [];
-        scores = WithAssessmentEvidence(scores);
+        scores = WithAssessmentEvidence(scores, TranscriptSubmissions);
 
         var overrideStudents = authored.Where(pair => pair.Value.Years.Any(year => !string.IsNullOrWhiteSpace(year.GradeLevel)))
             .Select(pair => pair.Key).ToArray();
         var resolutions = new Dictionary<long, (TranscriptSubjectResolution Subject, string? Grade, string Class)>();
-        var groupedRows = await scores
-            .GroupBy(score => new
-            {
-                AcademicYear = score.Enrollment!.Course!.EnrollmentTermName!,
-                StudentProfileId = studentId.HasValue || overrideStudents.Length > 0
-                    ? score.StudentProfileId : null,
-                score.GradingPeriodEndDate,
-                GradeLevel = score.Enrollment!.Course!.CanvasGradeLevel,
-                score.Enrollment.Course.StartAt,
-                score.Enrollment.Course.EndAt,
-                score.Enrollment.Course.CanvasCourseId,
-                score.Enrollment.Course.SisCourseId,
-                score.Enrollment.Course.CourseCode,
-                CourseName = score.Enrollment.Course.Name ?? score.Enrollment.Course.CourseCode ?? "—",
-                Term = score.GradingPeriodTitle ?? score.Enrollment.Course.EnrollmentTermName!
-            })
-            .Select(group => new
-            {
-                group.Key.AcademicYear,
-                group.Key.StudentProfileId,
-                group.Key.GradingPeriodEndDate,
-                group.Key.GradeLevel,
-                group.Key.StartAt,
-                group.Key.EndAt,
-                group.Key.CanvasCourseId,
-                group.Key.SisCourseId,
-                group.Key.CourseCode,
-                group.Key.CourseName,
-                group.Key.Term,
-                // Canvas current_score excludes ungraded assignments, while final_score treats
-                // them as zero. For a live transcript, prefer the meaningful current result.
-                Average = group.Average(score => score.EnrollmentOverrideScore ?? score.GradesOverrideScore ??
-                    score.CurrentScore ?? (score.FinalScore == 0 && score.CurrentGrade == null &&
-                        score.FinalGrade == null ? null : score.FinalScore)),
-                RecordCount = group.Count(score => score.EnrollmentOverrideScore != null ||
-                    score.GradesOverrideScore != null || score.CurrentScore != null ||
-                    score.FinalScore != null && (score.FinalScore != 0 ||
-                        score.CurrentGrade != null || score.FinalGrade != null))
-            })
-            .ToListAsync(cancellationToken);
+        var groupedRows = await CourseMarks(scores, studentId.HasValue || overrideStudents.Length > 0, cancellationToken);
 
         var coursePeriods = groupedRows.DistinctBy(row => row.CanvasCourseId)
             .ToDictionary(row => row.CanvasCourseId, row => (row.StartAt, row.EndAt));
         var cohorts = groupedRows.GroupBy(row => DashboardPeriodNormalizer.AcademicYear(row.AcademicYear, row.GradingPeriodEndDate))
-            .ToDictionary(group => group.Key, group => TranscriptRules.CohortGrade(group
-                .DistinctBy(row => row.CanvasCourseId)
-                .Select(row => TranscriptRules.HistoricalGrade(row.CourseName, row.CourseCode, row.GradeLevel))));
+            .ToDictionary(group => group.Key, group => Cohort(group));
 
         var rows = groupedRows.Select(row =>
         {
@@ -491,8 +408,8 @@ public class TranscriptsController(
             var rowYear = DashboardPeriodNormalizer.AcademicYear(row.AcademicYear, row.GradingPeriodEndDate);
             var yearRecord = row.StudentProfileId.HasValue && authored.TryGetValue(row.StudentProfileId.Value, out var personal)
                 ? personal.Years.FirstOrDefault(year => year.AcademicYear == rowYear) : null;
-            var rowGrade = IsPrimaryGrade(resolution.Grade) ? null : yearRecord?.GradeLevel ??
-                (studentId.HasValue ? cohorts.GetValueOrDefault(rowYear) ?? resolution.Grade : resolution.Grade);
+            var rowGrade = StudentGrade(resolution.Grade, yearRecord?.GradeLevel,
+                studentId.HasValue ? cohorts.GetValueOrDefault(rowYear) : null);
             var term = NormalizeTerm(row.Term);
             return new AggregateRow(
                 rowYear,
@@ -771,7 +688,7 @@ public class TranscriptsController(
         var matchingStudents = gradeOverrides.Where(row => row.Grade == gradeLevel).Select(row => row.StudentProfileId).ToArray();
         baseQuery = baseQuery.Where(score => matchingStudents.Contains(score.StudentProfileId!.Value) ||
             !overriddenStudents.Contains(score.StudentProfileId!.Value) && gradeCourseIds.Contains(score.Enrollment!.CanvasCourseId));
-        baseQuery = WithAssessmentEvidence(baseQuery);
+        baseQuery = WithAssessmentEvidence(baseQuery, TranscriptSubmissions);
 
         var aggregateRows = await baseQuery
             .GroupBy(score => new
@@ -1066,24 +983,6 @@ public class TranscriptsController(
         return "";
     }
 
-    private static bool IsSemester(string value, int semester)
-        => DashboardPeriodNormalizer.Term(value)
-            .Equals($"hk{semester}", StringComparison.OrdinalIgnoreCase);
-
-    private static bool IsYear(string value)
-    {
-        var normalized = value.Trim().ToLowerInvariant();
-        return normalized is "all" or "cả năm" or "year" or "full year" or "yr" or "year final";
-    }
-
-    private static string NormalizeTerm(string value)
-    {
-        var normalized = value.Trim();
-        if (IsYear(normalized) || DashboardPeriodNormalizer.IsAcademicYear(normalized)) return "YR";
-        var canonical = DashboardPeriodNormalizer.Term(normalized);
-        return canonical is "hk1" or "hk2" ? canonical : normalized;
-    }
-
     private static double? AnnualAverage(double? semester1, double? semester2, double? explicitYear) =>
         TranscriptRules.AnnualAverage(semester1, semester2, explicitYear);
 
@@ -1100,14 +999,5 @@ public class TranscriptsController(
         return annualGpas.Count == 0
             ? null
             : Math.Round(annualGpas.Average(), 2, MidpointRounding.AwayFromZero);
-    }
-
-    private static double? WeightedAverage(IEnumerable<(double? Average, int Count)> values)
-    {
-        var rows = values.Where(value => value.Average != null && value.Count > 0).ToList();
-        if (rows.Count == 0) return null;
-        var count = rows.Sum(value => value.Count);
-        return Math.Round(rows.Sum(value => value.Average!.Value * value.Count) / count, 1,
-            MidpointRounding.AwayFromZero);
     }
 }

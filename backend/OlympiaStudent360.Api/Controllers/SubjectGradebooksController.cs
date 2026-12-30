@@ -9,7 +9,7 @@ using OlympiaStudent360.Api.Data;
 namespace OlympiaStudent360.Api.Controllers;
 
 [ApiController, Authorize, Route("api/subject-gradebooks")]
-public sealed class SubjectGradebooksController(AppDbContext db, UserAccessService access) : ControllerBase
+public sealed partial class SubjectGradebooksController(AppDbContext db, UserAccessService access) : ControllerBase
 {
     private bool CanManageMasters => access.Current.HasAll &&
         access.Current.Role is "Admin" or "SchoolAdministration" or "Principal";
@@ -71,7 +71,8 @@ public sealed class SubjectGradebooksController(AppDbContext db, UserAccessServi
             request.Term is not ("all" or "hk1" or "hk2") || request.Page < 1 || request.Page > 100000 ||
             request.PageSize is < 1 or > 1000 || request.Grade?.Length > 2 || request.Homeroom?.Length > 100 ||
             request.Status is not ("all" or "submitted" or "missing" or "late" or "unsubmitted" or "excused") ||
-            request.CourseId is null && request.MasterClassId is null && request.SubjectId is null)
+            !request.ValidSubjects || !request.AllSubjects && request.SelectedSubjects.Length == 0 &&
+                request.CourseId is null && request.MasterClassId is null)
             return BadRequest(new { Message = error ?? "Choose a subject or gradebook and valid report filters." });
         if (request.MasterClassId != null && !await db.MasterClasses.AnyAsync(master =>
             master.Id == request.MasterClassId && master.Courses.Any(), ct)) return NotFound();
@@ -80,9 +81,9 @@ public sealed class SubjectGradebooksController(AppDbContext db, UserAccessServi
         if (request.CourseId != null) query = query.Where(row => row.CanvasCourseId == request.CourseId);
         if (request.MasterClassId != null) query = query.Where(row => db.MasterClassCourses.Any(course =>
             course.MasterClassId == request.MasterClassId && course.CanvasCourseId == row.CanvasCourseId));
-        if (request.SubjectId != null)
+        if (request.SelectedSubjects.Length > 0)
         {
-            var ids = await CanvasReportFilters.AccountAndDescendantIds(db, [request.SubjectId.Value], ct);
+            var ids = await CanvasReportFilters.AccountAndDescendantIds(db, request.SelectedSubjects, ct);
             query = query.Where(row => row.Assignment!.Course!.CanvasAccountId != null)
                 .WhereMatchesAnyValue(row => row.Assignment!.Course!.CanvasAccountId!.Value, ids);
         }
@@ -183,6 +184,11 @@ public sealed record SubjectGradebookQuery
     public long? CourseId { get; init; }
     public int? MasterClassId { get; init; }
     public long? SubjectId { get; init; }
+    public long[] SubjectIds { get; init; } = [];
+    public bool AllSubjects { get; init; }
+    internal long[] SelectedSubjects => SubjectId.HasValue ? [SubjectId.Value] : SubjectIds;
+    internal bool ValidSubjects => SubjectIds.Length <= 1000 && SelectedSubjects.All(id => id > 0) &&
+        !(SubjectId.HasValue && SubjectIds.Length > 0) && !(AllSubjects && SelectedSubjects.Length > 0);
     public long? AssignmentId { get; init; }
     public string? Grade { get; init; }
     public string? Homeroom { get; init; }

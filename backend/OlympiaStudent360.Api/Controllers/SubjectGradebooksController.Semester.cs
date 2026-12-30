@@ -1,0 +1,125 @@
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using OlympiaStudent360.Api.Core.Services;
+
+namespace OlympiaStudent360.Api.Controllers;
+
+public sealed partial class SubjectGradebooksController
+{
+    [HttpPost("semester")]
+    public async Task<IActionResult> Semester(SubjectGradebookQuery request,
+        [FromServices] TranscriptSubjectResolver resolver, CancellationToken ct, [FromQuery] bool export = false)
+    {
+        if (!access.Current.CanAccessAcademic) return Forbid();
+        if (!DashboardPeriodNormalizer.IsAcademicYear(request.AcademicYear) || request.Term is not ("hk1" or "hk2") ||
+            !request.ValidSubjects || !request.AllSubjects && request.SelectedSubjects.Length == 0 ||
+            request.Grade?.Length > 2 || request.Homeroom?.Length > 100 ||
+            request.Page is < 1 or > 100000 || request.PageSize is < 1 or > 1000)
+            return BadRequest(new { Message = "Select a school year, semester and subjects." });
+
+        var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
+        if (!string.IsNullOrEmpty(request.Grade))
+            students = students.Where(s => (s.GradeLevel ?? s.CanvasGradeLevel) == request.Grade);
+        if (!string.IsNullOrEmpty(request.Homeroom))
+            students = students.Where(s => s.Homeroom == request.Homeroom);
+
+        // A transcript subject can span multiple Canvas accounts. Select the subject once,
+        // then include every visible course that contributes to that subject's average.
+        var courses = db.CanvasCourses.AsNoTracking();
+        var directory = await courses.Select(c => new { c.CanvasCourseId, c.SisCourseId, c.CourseCode,
+            c.Name, c.EnrollmentTermName, c.CanvasAccountId }).ToListAsync(ct);
+        var subjects = directory.ToDictionary(c => c.CanvasCourseId,
+            c => resolver.Resolve(c.CanvasCourseId, c.SisCourseId, c.CourseCode, c.Name ?? c.CourseCode ?? "—"));
+        if (request.SelectedSubjects.Length > 0)
+        {
+            var ids = (await CanvasReportFilters.AccountAndDescendantIds(db, request.SelectedSubjects, ct)).ToHashSet();
+            var selected = directory.Where(c => c.CanvasAccountId.HasValue && ids.Contains(c.CanvasAccountId.Value))
+                .Select(c => subjects[c.CanvasCourseId].Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var visibleIds = directory.Where(c => selected.Contains(subjects[c.CanvasCourseId].Code) &&
+                    (c.EnrollmentTermName == null || !DashboardPeriodNormalizer.IsAcademicYear(c.EnrollmentTermName) ||
+                        DashboardPeriodNormalizer.AcademicYear(c.EnrollmentTermName) == request.AcademicYear))
+                .Select(c => c.CanvasCourseId).ToList();
+            courses = courses.WhereMatchesAnyValue(c => c.CanvasCourseId, visibleIds);
+        }
+
+        var (start, end) = DashboardPeriodNormalizer.AcademicYearRange(request.AcademicYear);
+        var period = await new CanvasReportingPeriodService(db).ResolveAsync(request.AcademicYear, request.Term);
+
+        // Keep the gradebook's student-specific due dates and published assignment scope.
+        var submissions = db.CanvasSubmissions.AsNoTracking().Where(s => s.StudentProfileId != null &&
+            students.Any(student => student.Id == s.StudentProfileId) &&
+            courses.Any(course => course.CanvasCourseId == s.CanvasCourseId) &&
+            s.Assignment != null && s.Assignment.Published && s.Assignment.AssignmentGroupName != null &&
+            (s.CachedDueDate ?? s.Assignment.DueAt) >= period.Start &&
+            (s.CachedDueDate ?? s.Assignment.DueAt) < period.End &&
+            (s.CachedDueDate ?? s.Assignment.DueAt) >= start &&
+            (s.CachedDueDate ?? s.Assignment.DueAt) < end);
+        var names = await submissions.Select(s => s.Assignment!.AssignmentGroupName).Distinct().ToListAsync(ct);
+        var groups = names.OfType<string>().Where(n => CanvasReportFilters.CategoryForGroup(n) is "HS2" or "HS3").ToList();
+        var marks = await submissions.WhereMatchesAny(s => s.Assignment!.AssignmentGroupName, groups)
+            .Select(s => new
+            {
+                Student = s.StudentProfileId!.Value, s.CanvasCourseId, s.CanvasAssignmentId,
+                Group = s.Assignment!.AssignmentGroupName, Due = s.CachedDueDate ?? s.Assignment!.DueAt,
+                Mark = s.Excused != true && s.WorkflowState == "graded" ? s.Score : null
+            }).ToListAsync(ct);
+
+        // Unlike whole transcripts, these queries must retain the viewer's Canvas course filters.
+        var scores = TranscriptMarks.EligibleScores(db.CanvasCourseScores.AsNoTracking())
+            .Where(s => s.StudentProfileId != null && students.Any(student => student.Id == s.StudentProfileId) &&
+                courses.Any(c => c.CanvasCourseId == s.Enrollment!.CanvasCourseId));
+        scores = TranscriptMarks.ForAcademicYear(scores, directory.Select(c => c.EnrollmentTermName), request.AcademicYear);
+        var averages = await TranscriptMarks.CourseMarks(
+            TranscriptMarks.WithAssessmentEvidence(scores, db.CanvasSubmissions), true, ct);
+        var semester = request.Term == "hk1" ? 1 : 2;
+        var yearMarks = averages.Where(m => m.StudentProfileId.HasValue && subjects.ContainsKey(m.CanvasCourseId) &&
+            DashboardPeriodNormalizer.AcademicYear(m.AcademicYear, m.GradingPeriodEndDate) == request.AcademicYear).ToList();
+        var cohorts = yearMarks.GroupBy(m => m.StudentProfileId!.Value)
+            .ToDictionary(g => g.Key, g => TranscriptMarks.Cohort(g));
+        var records = await db.StudentTranscriptRecords.AsNoTracking()
+            .Where(r => students.Any(s => s.Id == r.StudentProfileId)).ToListAsync(ct);
+        var overrides = records.ToDictionary(r => r.StudentProfileId, r => TranscriptMarks.ReadRecord(r).Years
+            .FirstOrDefault(year => year.AcademicYear == request.AcademicYear)?.GradeLevel);
+
+        // Match the individual transcript's grade grouping before combining course averages.
+        string? TranscriptGrade(TranscriptMarks.CourseMark mark)
+        {
+            var student = mark.StudentProfileId!.Value;
+            var grade = TranscriptRules.HistoricalGrade(mark.CourseName, mark.CourseCode, mark.GradeLevel);
+            return TranscriptMarks.StudentGrade(grade, overrides.GetValueOrDefault(student), cohorts.GetValueOrDefault(student));
+        }
+
+        var results = yearMarks.Where(m => TranscriptMarks.IsSemester(TranscriptMarks.NormalizeTerm(m.Term), semester))
+            .Select(m => new { Mark = m, Grade = TranscriptGrade(m) })
+            .Where(x => int.TryParse(x.Grade, out var grade) && grade is >= 5 and <= 12)
+            .GroupBy(x => (Student: x.Mark.StudentProfileId!.Value, Subject: subjects[x.Mark.CanvasCourseId].Code))
+            .ToDictionary(g => g.Key, g => TranscriptMarks.WeightedAverage(g.Select(x => (x.Mark.Average, x.Mark.RecordCount))));
+        var assessments = marks.Where(m => subjects.ContainsKey(m.CanvasCourseId))
+            .OrderBy(m => m.Due).ThenBy(m => m.CanvasAssignmentId)
+            .ToLookup(m => (m.Student, Subject: subjects[m.CanvasCourseId].Code));
+        var people = await students.Select(s => new { s.Id, Code = s.SISStudentCode ?? s.SISUserId,
+            s.FullName, Grade = s.GradeLevel ?? s.CanvasGradeLevel, s.Homeroom }).ToDictionaryAsync(s => s.Id, ct);
+        var labels = subjects.Values.DistinctBy(s => s.Code).ToDictionary(s => s.Code, s => s.Name);
+        var rows = new List<SemesterGradeRow>();
+        foreach (var key in results.Keys.Union(assessments.Select(g => g.Key)))
+        {
+            if (!people.TryGetValue(key.Student, out var student)) continue;
+            var work = assessments[key].ToLookup(m => CanvasReportFilters.CategoryForGroup(m.Group));
+            rows.Add(new SemesterGradeRow(student.Id, student.Code, student.FullName, student.Grade, student.Homeroom,
+                labels[key.Subject], work["HS2"].Select(m => m.Mark).ToArray(),
+                work["HS3"].Select(m => m.Mark).ToArray(), results.GetValueOrDefault(key)));
+        }
+        var ordered = rows.OrderBy(r => r.Homeroom).ThenBy(r => r.Name).ThenBy(r => r.StudentId)
+            .ThenBy(r => r.Subject).ToList();
+        var hs2 = Math.Max(1, rows.Select(r => r.Hs2.Length).DefaultIfEmpty().Max());
+        var hs3 = Math.Max(1, rows.Select(r => r.Hs3.Length).DefaultIfEmpty().Max());
+        if (export)
+            return File(SemesterWorkbook.Create(ordered, hs2, hs3, semester),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                $"Bang-diem-{request.AcademicYear}-HK{semester}.xlsx");
+
+        var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(rows.Count / (double)request.PageSize)));
+        return Ok(new { Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
+            TotalCount = rows.Count, Page = page, request.PageSize, Hs2Count = hs2, Hs3Count = hs3 });
+    }
+}
