@@ -98,6 +98,76 @@ public sealed partial class MySqlResilienceTests
     }
 
     [MySqlFact]
+    public async Task SemesterPagesAndExcelReadTheSamePublishedMarksUntilTheNextCompletedImport()
+    {
+        await using var test = await TestDatabase.CreateAsync(migrate: true);
+        await using var db = test.Open();
+        var student = new StudentProfile { SISUserId = "test", FullName = "Test", GradeLevel = "8", Homeroom = "8A" };
+        var course = new CanvasCourse { CanvasCourseId = 100, Name = "Math 8A", CanvasGradeLevel = "8",
+            CourseCode = "Math8", EnrollmentTermName = "2026-2027" };
+        var due = new DateTime(2026, 11, 5);
+        var work = new CanvasAssignment { CanvasAssignmentId = 500, Course = course, Published = true,
+            AssignmentGroupName = "HK1-HS2", PointsPossible = 50, DueAt = due };
+        var submission = new CanvasSubmission { Student = student, Assignment = work, CanvasUserId = 4,
+            CanvasCourseId = 100, CanvasSubmissionId = 600, WorkflowState = "graded", Score = 45, GradedAt = due };
+        db.CanvasSubmissions.Add(submission);
+        var enrollment = new CanvasEnrollment { Course = course, Student = student, CanvasEnrollmentId = 400, CanvasUserId = 4 };
+        db.CanvasCourseScores.Add(new CanvasCourseScore
+        {
+            WarehouseScoreFactId = 800, Enrollment = enrollment, Student = student,
+            CurrentScore = 86, GradingPeriodTitle = "HK1", GradingPeriodEndDate = new(2026, 12, 30)
+        });
+        db.CanvasSyncRuns.Add(CompletedRun(due));
+        await db.SaveChangesAsync();
+        var publisher = new CanvasDashboardAggregateService(db);
+        await publisher.RebuildAsync(default);
+        var fact = await db.CanvasSemesterGrades.AsNoTracking().SingleAsync();
+        Assert.Equal(9m, fact.Hs2Sum);
+        Assert.Equal(1, fact.Hs2Count);
+        Assert.Equal(86d, fact.TranscriptSum);
+
+        // A new raw mark is invisible until the sync and its report transaction have succeeded.
+        submission.Score = 30;
+        await db.SaveChangesAsync();
+        var access = ReviewAccess(db, ReviewSnapshot("All"));
+        var controller = new SubjectGradebooksController(db, access.Service);
+        var resolver = new TranscriptSubjectResolver(Microsoft.Extensions.Options.Options.Create(new TranscriptSubjectOptions()));
+        var request = new SubjectGradebookQuery { AcademicYear = "2026-2027", Term = "hk1", AllSubjects = true };
+        async Task<JsonElement> Page()
+        {
+            var response = Assert.IsType<OkObjectResult>(await controller.Semester(request, resolver, default));
+            return JsonSerializer.SerializeToElement(response.Value);
+        }
+        var first = await Page();
+        var row = first.GetProperty("Items")[0];
+        Assert.Equal(9d, row.GetProperty("Hs2").GetDouble());
+        Assert.Equal(8.6d, row.GetProperty("Average").GetDouble());
+        var applied = request with { SnapshotId = first.GetProperty("SnapshotId").GetInt32(),
+            ReportVersion = first.GetProperty("ReportVersion").GetString() };
+        var file = Assert.IsType<FileStreamResult>(await controller.Semester(applied, resolver, default, true));
+        using (var workbook = DocumentFormat.OpenXml.Packaging.SpreadsheetDocument.Open(file.FileStream, false))
+        {
+            var data = workbook.WorkbookPart!.WorksheetParts.Single().Worksheet
+                .Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>().Last();
+            var cells = data.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+            Assert.Equal("9.0", cells[7].CellValue!.Text);
+            Assert.Equal("8.6", cells[9].CellValue!.Text);
+        }
+
+        access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("Class") with { Homerooms = ["8B"] };
+        Assert.Equal(0, (await Page()).GetProperty("TotalCount").GetInt32());
+        access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("All");
+        var next = CompletedRun(due.AddDays(1));
+        next.ReportChangesTracked = true;
+        db.CanvasSyncRuns.Add(next);
+        db.CanvasReportCourseChanges.Add(new CanvasReportCourseChange { CanvasCourseId = 100, ChangedAtUtc = due });
+        await db.SaveChangesAsync();
+        await publisher.RefreshIfNeededAsync(default);
+        Assert.IsType<ConflictObjectResult>(await controller.Semester(applied, resolver, default, true));
+        Assert.Equal(6d, (await Page()).GetProperty("Items")[0].GetProperty("Hs2").GetDouble());
+    }
+
+    [MySqlFact]
     public async Task GradebookAssignmentChoicesRespectStudentScopeAndDateFiltersRequireDueDates()
     {
         await using var test = await TestDatabase.CreateAsync();

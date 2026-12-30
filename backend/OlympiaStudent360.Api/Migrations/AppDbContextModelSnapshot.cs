@@ -927,6 +927,58 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("CanvasReportCourseChanges");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.CanvasSemesterGrade", b =>
+                {
+                    b.Property<string>("AcademicYear")
+                        .HasMaxLength(9)
+                        .HasColumnType("varchar(9)");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<int>("StudentProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CanvasCourseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("HasAssessment")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("HasCourseMark")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<int>("Hs2Count")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Hs2Sum")
+                        .HasPrecision(28, 16)
+                        .HasColumnType("decimal(28,16)");
+
+                    b.Property<int>("Hs3Count")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("Hs3Sum")
+                        .HasPrecision(28, 16)
+                        .HasColumnType("decimal(28,16)");
+
+                    b.Property<int>("TranscriptCount")
+                        .HasColumnType("int");
+
+                    b.Property<double>("TranscriptSum")
+                        .HasColumnType("double");
+
+                    b.HasKey("AcademicYear", "Term", "StudentProfileId", "CanvasCourseId");
+
+                    b.HasIndex("CanvasCourseId");
+
+                    b.HasIndex("AcademicYear", "StudentProfileId", "Term")
+                        .HasDatabaseName("IX_CanvasSemesterGrades_Roster");
+
+                    b.ToTable("CanvasSemesterGrades");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.CanvasSubmission", b =>
                 {
                     b.Property<int>("Id")

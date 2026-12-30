@@ -87,7 +87,7 @@ public sealed class CanvasReportingPeriodService
         return new CanvasReportingPeriod(fallbackYear, fallbackTerm, start, end);
     }
 
-    private async Task<List<CanvasReportingPeriod>> LoadPeriodsAsync()
+    internal async Task<List<CanvasReportingPeriod>> LoadPeriodsAsync(CancellationToken ct = default)
     {
         var sourceRows = await _context.CanvasCourseScores.AsNoTracking()
             .Where(score => score.GradingPeriodId != null
@@ -103,7 +103,7 @@ public sealed class CanvasReportingPeriodService
                 End = score.GradingPeriodEndDate!.Value
             })
             .Distinct()
-            .ToListAsync();
+            .ToListAsync(ct);
 
         return sourceRows
             .Select(row => new

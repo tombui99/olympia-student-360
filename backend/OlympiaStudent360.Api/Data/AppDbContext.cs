@@ -66,6 +66,7 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     public DbSet<CanvasSubmission> CanvasSubmissions { get; set; }
     public DbSet<CanvasDashboardMetricAggregate> CanvasDashboardMetricAggregates { get; set; }
     public DbSet<CanvasLeadershipReportAggregate> CanvasLeadershipReportAggregates { get; set; }
+    public DbSet<CanvasSemesterGrade> CanvasSemesterGrades { get; set; }
     public DbSet<CanvasDashboardAggregateBuild> CanvasDashboardAggregateBuilds { get; set; }
     public DbSet<CanvasReportCourseChange> CanvasReportCourseChanges { get; set; }
     public DbSet<CanvasSyncState> CanvasSyncStates { get; set; }
@@ -940,6 +941,19 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
                 .HasForeignKey(item => item.CanvasCourseId)
                 .HasPrincipalKey(item => item.CanvasCourseId)
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<CanvasSemesterGrade>(row =>
+        {
+            // No warehouse FKs: the last published snapshot must survive an import.
+            row.HasKey(x => new { x.AcademicYear, x.Term, x.StudentProfileId, x.CanvasCourseId });
+            row.HasIndex(x => new { x.AcademicYear, x.StudentProfileId, x.Term })
+                .HasDatabaseName("IX_CanvasSemesterGrades_Roster");
+            row.Property(x => x.AcademicYear).HasMaxLength(9);
+            row.Property(x => x.Term).HasMaxLength(3);
+            row.Property(x => x.Hs2Sum).HasPrecision(28, 16);
+            row.Property(x => x.Hs3Sum).HasPrecision(28, 16);
+            row.HasIndex(x => x.CanvasCourseId);
         });
 
         modelBuilder.Entity<CanvasDashboardAggregateBuild>()

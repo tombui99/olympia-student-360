@@ -113,6 +113,13 @@ jobs:
           dotnet run --project backend/OlympiaStudent360.Api/OlympiaStudent360.Api.csproj
           --configuration Release --no-build --no-launch-profile -- --migrate-database-only
 
+      - name: Prepare Canvas report snapshots from the latest completed sync
+        if: env.APP_RUNNER_SERVICE_ARN != ''
+        timeout-minutes: 20
+        run: >-
+          dotnet run --project backend/OlympiaStudent360.CanvasEtl/OlympiaStudent360.CanvasEtl.csproj
+          --configuration Release --no-build --no-launch-profile -- --refresh-dashboard-aggregates-only
+
       - name: Push validated images after database migrations
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}

@@ -730,13 +730,17 @@ internal sealed partial class CanvasSyncService
 
     private static bool IsReportInput(object entity, string property) => entity switch
     {
-        CanvasCourse => property is nameof(CanvasCourse.EnrollmentTermName) or nameof(CanvasCourse.EndAt),
+        CanvasCourse => property is nameof(CanvasCourse.EnrollmentTermName) or nameof(CanvasCourse.EndAt)
+            or nameof(CanvasCourse.StartAt) or nameof(CanvasCourse.Name) or nameof(CanvasCourse.CourseCode)
+            or nameof(CanvasCourse.CanvasGradeLevel),
         CanvasAssignment => property is nameof(CanvasAssignment.CanvasCourseId) or nameof(CanvasAssignment.PointsPossible)
             or nameof(CanvasAssignment.DueAt) or nameof(CanvasAssignment.AssignmentGroupName)
             or nameof(CanvasAssignment.Published) or nameof(CanvasAssignment.OmitFromFinalGrade),
         CanvasEnrollment => property is nameof(CanvasEnrollment.CanvasCourseId),
         CanvasCourseScore => property is nameof(CanvasCourseScore.StudentProfileId) or nameof(CanvasCourseScore.CanvasEnrollmentId)
             or nameof(CanvasCourseScore.GradingPeriodTitle) or nameof(CanvasCourseScore.GradingPeriodEndDate)
+            or nameof(CanvasCourseScore.GradingPeriodStartDate) or nameof(CanvasCourseScore.GradingPeriodId)
+            or nameof(CanvasCourseScore.EnrollmentOverrideScore) or nameof(CanvasCourseScore.GradesOverrideScore)
             or nameof(CanvasCourseScore.CurrentScore) or nameof(CanvasCourseScore.FinalScore)
             or nameof(CanvasCourseScore.CurrentPoints) or nameof(CanvasCourseScore.CurrentGrade) or nameof(CanvasCourseScore.FinalGrade),
         CanvasSubmission => property is nameof(CanvasSubmission.StudentProfileId) or nameof(CanvasSubmission.CanvasCourseId)

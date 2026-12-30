@@ -115,8 +115,13 @@ public static class CanvasReportFilters
                 course.CanvasGradeLevel
             })
             .ToListAsync(cancellationToken);
-        if (courses.Count == 0) return [];
+        return await VisibleSubaccounts(db,
+            courses.Select(c => (c.AccountId, c.CanvasGradeLevel)), cancellationToken);
+    }
 
+    internal static async Task<List<CanvasReportSubaccountOption>> VisibleSubaccounts(
+        AppDbContext db, IEnumerable<(long AccountId, string? CanvasGradeLevel)> courses, CancellationToken cancellationToken)
+    {
         var accounts = await db.CanvasAccounts.AsNoTracking()
             .Select(account => new { account.CanvasAccountId, account.ParentAccountId, account.Name })
             .ToListAsync(cancellationToken);

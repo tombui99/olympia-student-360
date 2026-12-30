@@ -52,3 +52,49 @@ test('gradebook month changes clear the week and master changes clear the select
     component.selectGradebook('course:100'); assert.equal(component.query.masterClassId, null); assert.equal(component.query.courseId, 100);
   } finally { injector.destroy(); }
 });
+
+
+test('semester pagination and Excel pin the same published snapshot and applied subject selection', async () => {
+  const requests = [];
+  const injector = createEnvironmentInjector([
+    {provide: BASE_PATH, useValue: ''},
+    {provide: LanguageService, useValue: {language: () => 'en'}},
+    {provide: HttpClient, useValue: {post: (url, body) => {
+      requests.push({url, body});
+      if (url.includes('export=true')) return of(new Blob());
+      return of({items: [], totalCount: 40, page: body.page, pageSize: 20,
+        snapshotId: 42, reportVersion: 'applied-version', completedAtUtc: '2026-12-01T00:00:00Z'});
+    }}},
+    {provide: ReportExcelExportService, useValue: {}},
+  ]);
+  const oldDocument = global.document;
+  const oldTimer = global.setTimeout;
+  try {
+    const view = runInInjectionContext(injector, () => new SubjectGradebooksComponent());
+    view.switchView(true);
+    view.selectSubjects([11, 12]);
+    view.run(1);
+    view.selectSubjects([14]);
+    view.run(2, true);
+    global.document = {createElement: () => ({click() {}})};
+    global.setTimeout = callback => { callback(); };
+    await view.exportExcel();
+    assert.equal(requests.length, 3);
+    assert.equal(requests[0].body.snapshotId, undefined);
+    for (const {body} of requests.slice(1)) {
+      assert.equal(body.snapshotId, 42);
+      assert.equal(body.reportVersion, 'applied-version');
+      assert.deepEqual(body.subjectIds, [11, 12]);
+    }
+    assert.match(requests[2].url, /semester[?]export=true$/);
+    view.run(1);
+    assert.equal(requests[3].body.snapshotId, undefined);
+    assert.equal(requests[3].body.reportVersion, undefined);
+    assert.deepEqual(requests[3].body.subjectIds, [14]);
+  } finally {
+    global.setTimeout = oldTimer;
+    if (oldDocument === undefined) delete global.document;
+    else global.document = oldDocument;
+    injector.destroy();
+  }
+});

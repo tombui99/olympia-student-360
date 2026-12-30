@@ -1,5 +1,5 @@
 import { SisTranscriptSummaryComponent } from '../transcripts/sis-transcript-summary.component';
-import { HttpClient, HttpParams } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
@@ -21,6 +21,7 @@ interface SemesterRow {
   subject: string; canvasCourseCode: string; hs2: number | null; hs3: number | null; average: number | null;
 }
 interface SemesterPage {
+  snapshotId: number; completedAtUtc: string; reportVersion: string;
   items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
 }
 interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
@@ -122,6 +123,9 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
               <h3 class="p-4 font-semibold">{{ applied?.academicYear }} · {{ applied?.term?.toUpperCase() }} · {{ subjectNames(applied) }}
                 @if (applied?.grade) { · {{ l('Khối', 'Grade') }} {{ applied?.grade }} }
                 @if (applied?.homeroom) { · {{ applied?.homeroom }} }
+                @if (result.completedAtUtc) {
+                  <span class="mt-1 block text-xs font-normal text-[#6f6877]">{{ l('Cập nhật lúc', 'Updated') }} {{ date(result.completedAtUtc) }}</span>
+                }
               </h3>
               <div class="overflow-auto"><table class="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3">
                 <thead class="bg-[#f5f0f8]"><tr>
@@ -246,8 +250,19 @@ export class SubjectGradebooksComponent implements OnInit {
   l(vi: string, en: string): string { return this.language.language() === 'vi' ? vi : en; }
   private currentYear(): string { const now = new Date(); const year = now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1; return `${year}-${year+1}`; }
   loadOptions(): void { this.http.get<Options>(`${this.base}/options`).subscribe({ next: data => { this.options.set(data); }, error: () => this.error.set(this.l('Không tải được danh mục sổ điểm.', 'Unable to load gradebook options.')) }); }
-  grades(): string[] { return [...new Set((this.options()?.cohorts ?? []).map(cohort => cohort.grade).filter((grade): grade is string => !!grade))].sort((a,b) => Number(a)-Number(b)); }
-  homerooms(): string[] { return [...new Set((this.options()?.cohorts ?? []).filter(cohort => !this.query.grade || cohort.grade === this.query.grade).map(cohort => cohort.homeroom))].sort(); }
+  readonly grades = computed(() => [...new Set((this.options()?.cohorts ?? []).map(cohort => cohort.grade).filter((grade): grade is string => !!grade))].sort((a,b) => Number(a)-Number(b)));
+  private readonly classesByGrade = computed(() => {
+    const cohorts = this.options()?.cohorts ?? [];
+    const groups = new Map<string, Set<string>>();
+    for (const {grade, homeroom} of cohorts) {
+      for (const key of grade ? ['', grade] : ['']) {
+        if (!groups.has(key)) groups.set(key, new Set());
+        groups.get(key)!.add(homeroom);
+      }
+    }
+    return new Map([...groups].map(([key, values]) => [key, [...values].sort()] as const));
+  });
+  homerooms(): string[] { return this.classesByGrade().get(this.query.grade) ?? []; }
   weeks() { return activityWeeks(this.query.academicYear, this.query.month); }
   monthLabel(month: number): string { const year = Number(this.query.academicYear.slice(0,4)) + (month < 9 ? 1 : 0); return `${String(month).padStart(2, '0')}/${year}`; }
   periodChanged(): void { this.query.month = null; this.query.weekStart = null; }
@@ -314,7 +329,7 @@ export class SubjectGradebooksComponent implements OnInit {
     this.error.set('');
     const semester = this.semesterView();
     const endpoint = semester ? 'semester' : 'run';
-    const filters = semester ? this.semesterFilters(query) : query;
+    const filters = semester ? this.semesterFilters(query, useApplied) : query;
     this.http.post<Page | SemesterPage>(`${this.base}/${endpoint}`, {...filters, page, pageSize: 20}).subscribe({
       next: result => {
         if (generation !== this.generation) return;
@@ -335,20 +350,34 @@ export class SubjectGradebooksComponent implements OnInit {
         else this.semesterData.set(result);
         this.loading.set(false);
       },
-      error: () => {
+      error: (failure: {status: number}) => {
         if (generation !== this.generation) return;
         this.data.set(null);
         this.semesterData.set(null);
         this.applied = null;
         this.loading.set(false);
-        this.error.set(this.l('Không tải được sổ điểm. Vui lòng thử lại.', 'Unable to load the gradebook. Please retry.'));
+        if (semester && failure.status === 503) {
+          this.error.set(this.l('Bảng điểm học kỳ đang được chuẩn bị. Vui lòng thử lại sau khi đồng bộ xong.',
+            'Semester grades are being prepared. Please retry after the sync completes.'));
+        } else if (semester && failure.status === 409) {
+          this.error.set(this.snapshotChanged());
+        } else {
+          this.error.set(this.l('Không tải được sổ điểm. Vui lòng thử lại.', 'Unable to load the gradebook. Please retry.'));
+        }
       }
     });
   }
 
-  private semesterFilters(query: Query) {
+  private snapshotChanged(): string {
+    return this.l('Dữ liệu đã được cập nhật. Nhấn Xem bảng điểm để tải lại trước khi xuất Excel.',
+      'Grades have been updated. View the summary again before exporting.');
+  }
+
+  private semesterFilters(query: Query, reuseSnapshot = true) {
     const {academicYear, term, subjectIds, allSubjects, grade, homeroom} = query;
-    return {academicYear, term, subjectIds, allSubjects, grade, homeroom};
+    return {academicYear, term, subjectIds, allSubjects, grade, homeroom,
+      snapshotId: reuseSnapshot ? this.semesterData()?.snapshotId : undefined,
+      reportVersion: reuseSnapshot ? this.semesterData()?.reportVersion : undefined};
   }
 
   pages(result: Page | SemesterPage): number { return Math.max(1, Math.ceil(result.totalCount / result.pageSize)); }
@@ -390,7 +419,12 @@ export class SubjectGradebooksComponent implements OnInit {
       await this.excel.download<Row>({fileName: 'subject-gradebook-' + query.academicYear, title: this.l('Sổ điểm bộ môn', 'Subject gradebook'), period: query.academicYear + ' · ' + query.term,
         filters: [[this.l('Môn học', 'Subject'), this.subjectNames(query)], ['Master Class', this.options()?.masterClasses.find(item => item.id === query.masterClassId)?.name ?? '—'], [headings[2], this.options()?.courses.find(item => item.id === query.courseId)?.name ?? this.l('Tất cả', 'All')], [this.l('Khối', 'Grade'), query.grade || this.l('Tất cả', 'All')], [this.l('Lớp', 'Class'), query.homeroom || this.l('Tất cả', 'All')], [headings[4], query.assessmentCategory], [this.l('Bài tập', 'Assignment'), this.assignments().find(item => item.id === query.assignmentId)?.name ?? (query.assignmentId ? String(query.assignmentId) : this.l('Tất cả', 'All'))], [headings[6], this.statusLabel(query.status)], [this.l('Tháng / tuần', 'Month / week'), [query.month ? this.monthForYear(query.month, query.academicYear) : '', query.weekStart ?? ''].filter(Boolean).join(' · ') || this.l('Tất cả', 'All')]],
         columns: [{header: headings[0], value: row => row.name}, {header: this.l('Mã HS', 'Student code'), value: row => row.studentCode}, {header: headings[1], value: row => [row.grade, row.homeroom].filter(Boolean).join(' / ')}, {header: headings[2], value: row => row.courseName}, {header: headings[3], value: row => row.assignment}, {header: headings[4], value: row => row.assignmentGroup}, {header: headings[5], value: row => row.score, format: 'decimal'}, {header: this.l('Điểm tối đa', 'Possible points'), value: row => row.pointsPossible, format: 'decimal'}, {header: this.l('Điểm chữ', 'Letter mark'), value: row => row.letter}, {header: headings[6], value: row => this.rowStatus(row)}, {header: headings[7], value: row => this.date(row.dueAt)}, {header: headings[8], value: row => this.date(row.submittedAt)}], rows});
-    } catch { this.error.set(semester ? this.l('Không xuất được bảng điểm học kỳ. Vui lòng thử lại.', 'Unable to export semester grades. Please retry.') : this.l('Không xuất được Excel. Giới hạn 25.000 dòng. Hãy thu hẹp bộ lọc hoặc thử lại.', 'Unable to export Excel. Limit: 25,000 rows. Narrow the filters or retry.')); }
+    } catch (failure) {
+      if (semester && failure instanceof HttpErrorResponse && failure.status === 409) {
+        this.error.set(this.snapshotChanged());
+        return;
+      }
+      this.error.set(semester ? this.l('Không xuất được bảng điểm học kỳ. Vui lòng thử lại.', 'Unable to export semester grades. Please retry.') : this.l('Không xuất được Excel. Giới hạn 25.000 dòng. Hãy thu hẹp bộ lọc hoặc thử lại.', 'Unable to export Excel. Limit: 25,000 rows. Narrow the filters or retry.')); }
     finally { this.exporting.set(false); }
   }
   private monthForYear(month: number, year: string): string { return `${month}/${Number(year.slice(0,4)) + (month < 9 ? 1 : 0)}`; }

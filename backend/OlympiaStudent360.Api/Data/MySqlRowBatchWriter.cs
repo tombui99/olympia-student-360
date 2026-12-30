@@ -10,7 +10,7 @@ namespace OlympiaStudent360.Api.Data;
 internal static class MySqlRowBatchWriter
 {
     public static Task InsertAsync<T>(AppDbContext db, IEnumerable<T> rows, CancellationToken ct)
-        where T : BaseEntity => WriteAsync(db, rows, null, ct);
+        where T : class => WriteAsync(db, rows, null, ct);
 
     public static Task UpsertAsync<T>(AppDbContext db, IEnumerable<T> rows,
         IReadOnlySet<string>? updateProperties, CancellationToken ct) where T : BaseEntity =>
@@ -22,7 +22,7 @@ internal static class MySqlRowBatchWriter
             .Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
 
     private static async Task WriteAsync<T>(AppDbContext db, IEnumerable<T> rows,
-        IReadOnlySet<string>? updates, CancellationToken ct) where T : BaseEntity
+        IReadOnlySet<string>? updates, CancellationToken ct) where T : class
     {
         var entity = db.Model.FindEntityType(typeof(T)) ?? throw new InvalidOperationException("Unknown batch entity type.");
         var table = entity.GetTableName()!;
@@ -38,7 +38,7 @@ internal static class MySqlRowBatchWriter
         var bytes = 0;
         foreach (var row in rows)
         {
-            var values = properties.Select(p => p.Name == nameof(BaseEntity.Id) && row.Id == 0
+            var values = properties.Select(p => p.Name == nameof(BaseEntity.Id) && row is BaseEntity { Id: 0 }
                 ? null : p.PropertyInfo!.GetValue(row)).ToArray();
             var size = values.Sum(value => value is string text ? Encoding.UTF8.GetByteCount(text) : 32);
             if (batch.Count > 0 && (batch.Count >= limit || bytes + size > 2_000_000))

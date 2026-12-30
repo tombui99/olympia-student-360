@@ -16,7 +16,9 @@ namespace OlympiaStudent360.Api.Core.Services;
 /// </summary>
 public sealed class CanvasDashboardAggregateService
 {
-    public const int ReportSchemaVersion = 7;
+    // v7 already contains compatible dashboard/leadership rows. Upgrade only the semester facts.
+    private const int DashboardSchemaVersion = 7;
+    public const int ReportSchemaVersion = 8;
     public const string FinalScoreAverage = "canvas-final-score-avg";
     public const string CurrentScoreAverage = "canvas-current-score-avg";
     public const string SubmissionScoreAverage = "canvas-submission-score-percent-avg";
@@ -51,27 +53,39 @@ public sealed class CanvasDashboardAggregateService
             // manual RebuildAsync remains available for a legacy warehouse without run records.
             if (latestRunId == 0)
                 return (int?)null;
+            // Course imports commit in batches. A failed run after the latest success may
+            // have left new raw rows that must wait for the next successful import.
+            if (await _db.CanvasSyncRuns.AsNoTracking().AnyAsync(run =>
+                    run.Id > latestRunId && run.Status != "completed", cancellationToken))
+                return (int?)null;
             var periods = await LoadPeriodsAsync(cancellationToken);
-            var periodHash = PeriodHash(periods);
+            var canvasPeriods = await new CanvasReportingPeriodService(_db).LoadPeriodsAsync(cancellationToken);
+            var periodHash = PeriodHash(periods, canvasPeriods);
             var build = await _db.CanvasDashboardAggregateBuilds.AsNoTracking()
-                .Where(item => item.SchemaVersion >= ReportSchemaVersion)
+                .Where(item => item.SchemaVersion >= DashboardSchemaVersion)
                 .OrderByDescending(item => item.Id).FirstOrDefaultAsync(cancellationToken);
             if (build is not null)
             {
                 // Adopt an existing compatible snapshot without rewriting its historical rows.
                 // Later period edits are detected by a hash, including deleted periods.
+                var backfill = build.SchemaVersion < ReportSchemaVersion;
                 var periodsChanged = build.PeriodConfigurationHash is null
                     ? await _db.AcademicPeriods.AnyAsync(item => item.CreatedAt > build.CompletedAtUtc ||
                         item.UpdatedAt > build.CompletedAtUtc, cancellationToken)
-                    : build.PeriodConfigurationHash != periodHash;
+                    : build.PeriodConfigurationHash != (backfill ? PeriodHash(periods) : periodHash);
                 if (periodsChanged)
                     return await RebuildCoreAsync(cancellationToken, latestRunId, periods: periods);
-                if (build.PeriodConfigurationHash is null)
+                if (build.PeriodConfigurationHash is null && !backfill)
                     await _db.CanvasDashboardAggregateBuilds.Where(item => item.Id == build.Id)
                         .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.PeriodConfigurationHash, periodHash),
                             cancellationToken);
                 if (build.LastCompletedSyncRunId >= latestRunId)
-                    return (int?)null;
+                {
+                    if (!backfill) return (int?)null;
+                    // Reuse a completed v7 dashboard without consuming changes from a partial import.
+                    if (await _db.CanvasReportCourseChanges.AnyAsync(cancellationToken)) return (int?)null;
+                    return await RebuildCoreAsync(cancellationToken, latestRunId, [], periods, true, canvasPeriods);
+                }
 
                 // An older importer did not record changes (including historical identity
                 // relinks). Refresh it fully rather than silently publishing incomplete data.
@@ -82,7 +96,7 @@ public sealed class CanvasDashboardAggregateService
                     return await RebuildCoreAsync(cancellationToken, latestRunId, periods: periods);
                 var changedCourses = await _db.CanvasReportCourseChanges.AsNoTracking()
                     .Select(item => item.CanvasCourseId).ToListAsync(cancellationToken);
-                if (changedCourses.Count == 0)
+                if (changedCourses.Count == 0 && !backfill)
                 {
                     // No numeric report data changed. Advance freshness without emitting
                     // another imported-report/risk invalidation for the same facts.
@@ -95,7 +109,7 @@ public sealed class CanvasDashboardAggregateService
                     return 0;
                 }
                 return await RebuildCoreAsync(cancellationToken, latestRunId,
-                    changedCourses.Distinct().Order().ToArray(), periods);
+                    changedCourses.Distinct().Order().ToArray(), periods, backfill, canvasPeriods);
             }
             // Monthly snapshots cannot be upgraded to daily facts without the source timestamps.
             return await RebuildCoreAsync(cancellationToken, latestRunId, periods: periods);
@@ -177,21 +191,29 @@ public sealed class CanvasDashboardAggregateService
             .Select(item => new ReportingPeriod(item.AcademicYear, item.Term, item.StartDate, item.EndDate))
             .ToListAsync(cancellationToken);
 
-    private static string PeriodHash(IEnumerable<ReportingPeriod> periods) =>
-        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(periods
+    private static string PeriodHash(IEnumerable<ReportingPeriod> periods, List<CanvasReportingPeriod>? canvasPeriods = null)
+    {
+        // Changes to a Canvas grading period can move assessments in otherwise unchanged courses.
+        if (canvasPeriods != null)
+            periods = periods.Concat(canvasPeriods.Select(p =>
+                new ReportingPeriod("canvas:" + p.AcademicYear, p.Term, p.Start, p.End)));
+        return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(periods
             .OrderBy(item => item.AcademicYear, StringComparer.Ordinal)
             .ThenBy(item => item.Term, StringComparer.Ordinal).ThenBy(item => item.Start).ThenBy(item => item.End))));
+    }
 
     private async Task<int> RebuildCoreAsync(
         CancellationToken cancellationToken,
         int? completedSyncRunId = null,
         long[]? affectedCourseIds = null,
-        List<ReportingPeriod>? periods = null)
+        List<ReportingPeriod>? periods = null,
+        bool backfillSemester = false, List<CanvasReportingPeriod>? canvasPeriods = null)
     {
         if (_db.RestrictAcademicSubjects)
             throw new InvalidOperationException("Canvas report publication requires an unrestricted background context.");
         completedSyncRunId ??= await LatestCompletedSyncRunIdAsync(cancellationToken);
         periods ??= await LoadPeriodsAsync(cancellationToken);
+        canvasPeriods ??= await new CanvasReportingPeriodService(_db).LoadPeriodsAsync(cancellationToken);
         var courseIds = affectedCourseIds ?? await _db.CanvasCourses.AsNoTracking()
             .OrderBy(item => item.CanvasCourseId)
             .Select(item => item.CanvasCourseId).ToArrayAsync(cancellationToken);
@@ -360,6 +382,10 @@ public sealed class CanvasDashboardAggregateService
             await PopulateLeadershipScorePointsAsync(cancellationToken, affectedCourseIds);
             Console.WriteLine($"Canvas leadership score points prepared; elapsed {leadershipElapsed.Elapsed:hh\\:mm\\:ss}. Publishing snapshot.");
         }
+        // Publish the gradebook with the same transaction and durable cursor as the dashboard.
+        await new CanvasSemesterGradeBuilder(_db, canvasPeriods)
+            .RefreshAsync(backfillSemester ? null : affectedCourseIds, cancellationToken);
+
         // Invalidation survives failures and is consumed atomically with the new snapshot.
         if (affectedCourseIds is null)
             await _db.CanvasReportCourseChanges.ExecuteDeleteAsync(cancellationToken);
@@ -372,7 +398,7 @@ public sealed class CanvasDashboardAggregateService
             SchemaVersion = ReportSchemaVersion,
             CompletedAtUtc = DateTime.UtcNow,
             LastCompletedSyncRunId = completedSyncRunId.Value,
-            PeriodConfigurationHash = PeriodHash(periods)
+            PeriodConfigurationHash = PeriodHash(periods, canvasPeriods)
         });
         await _db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);

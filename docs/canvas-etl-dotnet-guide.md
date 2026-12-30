@@ -384,6 +384,25 @@ final record counts but should never include either secret.
 
 ## Required configuration
 
+### Semester gradebook publication
+
+The same report transaction publishes `CanvasSemesterGrades` and the version 8 build marker.
+The first refresh upgrades a compatible version 7 warehouse without rebuilding its dashboard
+history. Backend deployment runs the report-only refresh after migrations. A fresh warehouse
+needs a completed Canvas import first. Before the first snapshot the summary returns HTTP 503.
+For a missed refresh, run **Sync Canvas data → reports-only** without importing Canvas again.
+
+Subsequent imports replace changed courses, including removals. A change in reporting dates or
+an import without change tracking triggers a full refresh. Unchanged imports advance the sync
+cursor without rewriting marks. If publication fails, the previous snapshot and pending changes
+survive together. The assignment detail view continues to read the underlying submissions.
+
+Both the semester table and Excel merge the same course contributions after applying school,
+teacher, student, and subject filters. HS2 and HS3 store unrounded totals on the ten-point scale
+and valid assessment counts. The semester mean retains transcript weights and cohort evidence.
+A new snapshot, roster change, or change of scope during paging or export requires refreshing
+the report (HTTP 409). The UI shows the publication time of the selected snapshot.
+
 ### GitHub production environment
 
 ```text

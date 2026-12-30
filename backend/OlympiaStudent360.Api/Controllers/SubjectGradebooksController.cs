@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Caching.Memory;
 using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -9,7 +10,7 @@ using OlympiaStudent360.Api.Data;
 namespace OlympiaStudent360.Api.Controllers;
 
 [ApiController, Authorize, Route("api/subject-gradebooks")]
-public sealed partial class SubjectGradebooksController(AppDbContext db, UserAccessService access) : ControllerBase
+public sealed partial class SubjectGradebooksController(AppDbContext db, UserAccessService access, IMemoryCache? cache = null) : ControllerBase
 {
     private bool CanManageMasters => access.Current.HasAll &&
         access.Current.Role is "Admin" or "SchoolAdministration" or "Principal";
@@ -18,25 +19,36 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
     public async Task<IActionResult> Options(CancellationToken ct)
     {
         if (!access.Current.CanAccessAcademic) return Forbid();
+        var viewer = access.Current;
+        var key = $"gradebook-options:{viewer.UserId}:{viewer.CacheKey}";
+        if (cache != null && cache.TryGetValue<object>(key, out var cached)) return Ok(cached);
+
         var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
-        var courses = await db.CanvasCourses.AsNoTracking().Where(course => db.CanvasEnrollments.Any(enrollment =>
-                enrollment.CanvasCourseId == course.CanvasCourseId && enrollment.StudentProfileId != null &&
-                students.Any(student => student.Id == enrollment.StudentProfileId)))
-            .OrderBy(course => course.Name).Select(course => new { Id = course.CanvasCourseId, course.Name,
-                Grade = course.CanvasGradeLevel, course.EnrollmentTermName, course.CanvasAccountId }).ToListAsync(ct);
-        var courseIds = courses.Select(course => course.Id).ToHashSet();
-        var masters = await db.MasterClasses.AsNoTracking().Where(master => master.Courses.Any())
+        var enrollments = db.CanvasEnrollments.AsNoTracking().Where(e => e.StudentProfileId != null);
+        if (viewer.RestrictsStudents)
+            enrollments = enrollments.Where(e => students.Any(student => student.Id == e.StudentProfileId));
+        var visibleIds = enrollments.Select(e => e.CanvasCourseId).Distinct();
+        var courses = await db.CanvasCourses.AsNoTracking().Where(c => visibleIds.Contains(c.CanvasCourseId))
+            .OrderBy(c => c.Name).Select(c => new { Id = c.CanvasCourseId, c.Name,
+                Grade = c.CanvasGradeLevel, c.EnrollmentTermName, c.CanvasAccountId }).ToListAsync(ct);
+        var masters = await db.MasterClasses.AsNoTracking()
             .Select(master => new { master.Id, master.Name, Grade = master.GradeLevel,
-                CourseIds = master.Courses.Select(course => course.CanvasCourseId).ToList() }).ToListAsync(ct);
-        return Ok(new { Courses = courses,
-            MasterClasses = masters.Where(master => master.CourseIds.Any(courseIds.Contains)).Select(master => new
-            { master.Id, master.Name, master.Grade, CourseIds = master.CourseIds.Where(courseIds.Contains).ToList() }),
-            Subjects = await CanvasReportFilters.VisibleSubaccounts(db, courseIds, ct),
+                CourseIds = master.Courses.Where(c => visibleIds.Contains(c.CanvasCourseId))
+                    .Select(c => c.CanvasCourseId).ToList() }).ToListAsync(ct);
+        var result = new
+        {
+            Courses = courses,
+            MasterClasses = masters.Where(master => master.CourseIds.Count > 0).ToList(),
+            Subjects = await CanvasReportFilters.VisibleSubaccounts(db, courses.Where(c => c.CanvasAccountId.HasValue)
+                .Select(c => (c.CanvasAccountId!.Value, c.Grade)), ct),
             Cohorts = await students.Where(student => student.Homeroom != null).Select(student => new
             { Grade = student.GradeLevel ?? student.CanvasGradeLevel, student.Homeroom }).Distinct().ToListAsync(ct),
             AcademicYears = courses.Select(course => course.EnrollmentTermName).OfType<string>()
                 .Select(label => DashboardPeriodNormalizer.AcademicYear(label)).Where(DashboardPeriodNormalizer.IsAcademicYear)
-                .Distinct().OrderDescending().ToList(), CanManageMasterClasses = CanManageMasters });
+                .Distinct().OrderDescending().ToList(), CanManageMasterClasses = CanManageMasters
+        };
+        cache?.Set(key, result, AppMemoryCache.Entry(TimeSpan.FromSeconds(30), size: 2));
+        return Ok(result);
     }
 
     [HttpGet("assignments")]
@@ -173,6 +185,7 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
             master.Courses.Add(new MasterClassCourse { CanvasCourseId = courseId });
         if (id is null) db.MasterClasses.Add(master);
         await db.SaveChangesAsync(ct);
+        cache?.Remove($"gradebook-options:{access.Current.UserId}:{access.Current.CacheKey}");
         return Ok(new MasterClassResult(master.Id, master.Name, master.GradeLevel, ids));
     }
 }
@@ -186,6 +199,8 @@ public sealed record SubjectGradebookQuery
     public long? SubjectId { get; init; }
     public long[] SubjectIds { get; init; } = [];
     public bool AllSubjects { get; init; }
+    public int? SnapshotId { get; init; }
+    [MaxLength(64)] public string? ReportVersion { get; init; }
     internal long[] SelectedSubjects => SubjectId.HasValue ? [SubjectId.Value] : SubjectIds;
     internal bool ValidSubjects => SubjectIds.Length <= 1000 && SelectedSubjects.All(id => id > 0) &&
         !(SubjectId.HasValue && SubjectIds.Length > 0) && !(AllSubjects && SelectedSubjects.Length > 0);

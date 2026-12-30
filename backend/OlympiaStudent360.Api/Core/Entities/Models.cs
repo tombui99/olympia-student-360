@@ -750,6 +750,23 @@ public class CanvasLeadershipReportAggregate : BaseEntity
     public double PossiblePoints { get; set; }
 }
 
+/// <summary>Course-level contributions merged only within the viewer's scope.</summary>
+public sealed class CanvasSemesterGrade
+{
+    public required string AcademicYear { get; set; }
+    public required string Term { get; set; }
+    public int StudentProfileId { get; set; }
+    public long CanvasCourseId { get; set; }
+    public bool HasAssessment { get; set; }
+    public bool HasCourseMark { get; set; }
+    public int Hs2Count { get; set; }
+    public decimal Hs2Sum { get; set; }
+    public int Hs3Count { get; set; }
+    public decimal Hs3Sum { get; set; }
+    public int TranscriptCount { get; set; }
+    public double TranscriptSum { get; set; }
+}
+
 /// <summary>Identifies the newest completed Canvas import included in the report snapshot.</summary>
 public class CanvasDashboardAggregateBuild : BaseEntity
 {

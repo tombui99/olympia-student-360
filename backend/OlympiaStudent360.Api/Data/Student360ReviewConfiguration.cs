@@ -76,6 +76,8 @@ public partial class AppDbContext
             CanvasEnrollments.Any(enrollment => enrollment.CanvasEnrollmentId == x.CanvasEnrollmentId));
         model.Entity<CanvasDashboardMetricAggregate>().HasQueryFilter(x => !RestrictAcademicSubjects ||
             CanvasCourses.Any(course => course.CanvasCourseId == x.CanvasCourseId));
+        model.Entity<CanvasSemesterGrade>().HasQueryFilter(x => !RestrictAcademicSubjects ||
+            CanvasCourses.Any(course => course.CanvasCourseId == x.CanvasCourseId));
         model.Entity<CanvasLeadershipReportAggregate>().HasQueryFilter(x => !RestrictAcademicSubjects ||
             CanvasCourses.Any(course => course.CanvasCourseId == x.CanvasCourseId));
         model.Entity<MasterClassCourse>().HasQueryFilter(x => !RestrictAcademicSubjects ||
