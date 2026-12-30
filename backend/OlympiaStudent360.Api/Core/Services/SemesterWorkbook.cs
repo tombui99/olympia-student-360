@@ -5,12 +5,12 @@ using DocumentFormat.OpenXml.Spreadsheet;
 
 namespace OlympiaStudent360.Api.Core.Services;
 
-internal sealed record SemesterGradeRow(int StudentId, string StudentCode, string Name, string? Grade,
-    string? Homeroom, string Subject, double?[] Hs2, double?[] Hs3, double? Average);
+internal sealed record SemesterGradeRow(int StudentId, string StudentCode, string SisId, string Name, string? Grade,
+    string? Homeroom, string Subject, string CanvasCourseCode, double? Hs2, double? Hs3, double? Average);
 
 internal static class SemesterWorkbook
 {
-    public static MemoryStream Create(List<SemesterGradeRow> rows, int hs2, int hs3, int semester)
+    public static MemoryStream Create(List<SemesterGradeRow> rows, int semester)
     {
         var stream = new MemoryStream();
         using (var document = SpreadsheetDocument.Create(stream, SpreadsheetDocumentType.Workbook, true))
@@ -29,50 +29,39 @@ internal static class SemesterWorkbook
                 VerticalSplit = 1, TopLeftCell = "A2", ActivePane = PaneValues.BottomLeft, State = PaneStateValues.Frozen
             }) { WorkbookViewId = 0 }));
             writer.WriteElement(new Columns(
-                new Column { Min = 1, Max = 1, Width = 16, CustomWidth = true },
-                new Column { Min = 2, Max = 2, Width = 32, CustomWidth = true },
-                new Column { Min = 3, Max = 4, Width = 12, CustomWidth = true },
-                new Column { Min = 5, Max = 5, Width = 36, CustomWidth = true },
-                new Column { Min = 6, Max = (uint)(6 + hs2 + hs3), Width = 14, CustomWidth = true }));
+                new Column { Min = 1, Max = 2, Width = 20, CustomWidth = true },
+                new Column { Min = 3, Max = 3, Width = 32, CustomWidth = true },
+                new Column { Min = 4, Max = 5, Width = 12, CustomWidth = true },
+                new Column { Min = 6, Max = 7, Width = 36, CustomWidth = true },
+                new Column { Min = 8, Max = 10, Width = 16, CustomWidth = true }));
             writer.WriteStartElement(new SheetData());
             writer.WriteStartElement(new Row());
-            foreach (var label in new[] { "Mã HS", "Họ tên", "Khối", "Lớp", "Môn học" })
+            foreach (var label in new[] { "Mã HS", "SIS_ID Học sinh", "Họ tên", "Khối", "Lớp", "Môn học",
+                "Mã lớp Canvas", "HS2 (GHK)", "HS3 (CHK)" })
                 writer.WriteElement(Label(label));
-            for (var i = 1; i <= hs2; i++) writer.WriteElement(Label($"HS2 lần {i}"));
-            for (var i = 1; i <= hs3; i++) writer.WriteElement(Label($"HS3 lần {i}"));
             writer.WriteElement(Label($"ĐTB HK{semester}"));
             writer.WriteEndElement();
             foreach (var row in rows)
             {
                 writer.WriteStartElement(new Row());
                 writer.WriteElement(Label(row.StudentCode));
+                writer.WriteElement(Label(row.SisId));
                 writer.WriteElement(Label(row.Name));
                 writer.WriteElement(Label(row.Grade));
                 writer.WriteElement(Label(row.Homeroom));
                 writer.WriteElement(Label(row.Subject));
-                for (var i = 0; i < hs2; i++) writer.WriteElement(Number(row.Hs2.ElementAtOrDefault(i)));
-                for (var i = 0; i < hs3; i++) writer.WriteElement(Number(row.Hs3.ElementAtOrDefault(i)));
+                writer.WriteElement(Label(row.CanvasCourseCode));
+                writer.WriteElement(Number(row.Hs2));
+                writer.WriteElement(Number(row.Hs3));
                 writer.WriteElement(Number(row.Average));
                 writer.WriteEndElement();
             }
             writer.WriteEndElement();
-            writer.WriteElement(new AutoFilter { Reference = $"A1:{ColumnName(6 + hs2 + hs3)}{rows.Count + 1}" });
+            writer.WriteElement(new AutoFilter { Reference = $"A1:J{rows.Count + 1}" });
             writer.WriteEndElement();
         }
         stream.Position = 0;
         return stream;
-    }
-
-    private static string ColumnName(int index)
-    {
-        var name = "";
-        while (index > 0)
-        {
-            index--;
-            name = (char)('A' + index % 26) + name;
-            index /= 26;
-        }
-        return name;
     }
 
     private static Cell Label(string? value) => new()

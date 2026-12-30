@@ -59,8 +59,8 @@ public sealed partial class SubjectGradebooksController
         var marks = await submissions.WhereMatchesAny(s => s.Assignment!.AssignmentGroupName, groups)
             .Select(s => new
             {
-                Student = s.StudentProfileId!.Value, s.CanvasCourseId, s.CanvasAssignmentId,
-                Group = s.Assignment!.AssignmentGroupName, Due = s.CachedDueDate ?? s.Assignment!.DueAt,
+                Student = s.StudentProfileId!.Value, s.CanvasCourseId,
+                Group = s.Assignment!.AssignmentGroupName,
                 Mark = s.Excused != true && s.WorkflowState == "graded" ? s.Score : null
             }).ToListAsync(ct);
 
@@ -92,34 +92,49 @@ public sealed partial class SubjectGradebooksController
         var results = yearMarks.Where(m => TranscriptMarks.IsSemester(TranscriptMarks.NormalizeTerm(m.Term), semester))
             .Select(m => new { Mark = m, Grade = TranscriptGrade(m) })
             .Where(x => int.TryParse(x.Grade, out var grade) && grade is >= 5 and <= 12)
-            .GroupBy(x => (Student: x.Mark.StudentProfileId!.Value, Subject: subjects[x.Mark.CanvasCourseId].Code))
-            .ToDictionary(g => g.Key, g => TranscriptMarks.WeightedAverage(g.Select(x => (x.Mark.Average, x.Mark.RecordCount))));
+            .ToLookup(x => (Student: x.Mark.StudentProfileId!.Value, Subject: subjects[x.Mark.CanvasCourseId].Code),
+                x => x.Mark);
         var assessments = marks.Where(m => subjects.ContainsKey(m.CanvasCourseId))
-            .OrderBy(m => m.Due).ThenBy(m => m.CanvasAssignmentId)
             .ToLookup(m => (m.Student, Subject: subjects[m.CanvasCourseId].Code));
         var people = await students.Select(s => new { s.Id, Code = s.SISStudentCode ?? s.SISUserId,
-            s.FullName, Grade = s.GradeLevel ?? s.CanvasGradeLevel, s.Homeroom }).ToDictionaryAsync(s => s.Id, ct);
+            s.Email, s.SISUserId, s.FullName, Grade = s.GradeLevel ?? s.CanvasGradeLevel, s.Homeroom })
+            .ToDictionaryAsync(s => s.Id, ct);
         var labels = subjects.Values.DistinctBy(s => s.Code).ToDictionary(s => s.Code, s => s.Name);
+        var codes = directory.ToDictionary(c => c.CanvasCourseId, c => c.CourseCode?.Trim());
         var rows = new List<SemesterGradeRow>();
-        foreach (var key in results.Keys.Union(assessments.Select(g => g.Key)))
+        foreach (var key in results.Select(g => g.Key).Union(assessments.Select(g => g.Key)))
         {
             if (!people.TryGetValue(key.Student, out var student)) continue;
             var work = assessments[key].ToLookup(m => CanvasReportFilters.CategoryForGroup(m.Group));
-            rows.Add(new SemesterGradeRow(student.Id, student.Code, student.FullName, student.Grade, student.Homeroom,
-                labels[key.Subject], work["HS2"].Select(m => m.Mark).ToArray(),
-                work["HS3"].Select(m => m.Mark).ToArray(), results.GetValueOrDefault(key)));
+            var courseCodes = assessments[key].Select(m => m.CanvasCourseId)
+                .Union(results[key].Select(m => m.CanvasCourseId))
+                .Select(id => codes[id]).OfType<string>().Where(code => code.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.OrdinalIgnoreCase);
+            var average = TranscriptMarks.WeightedAverage(results[key].Select(m => (m.Average, m.RecordCount)));
+            rows.Add(new SemesterGradeRow(student.Id, student.Code, SchoolUsername(student.Email, student.SISUserId),
+                student.FullName, student.Grade, student.Homeroom, labels[key.Subject], string.Join(", ", courseCodes),
+                work["HS2"].Average(m => m.Mark), work["HS3"].Average(m => m.Mark), average));
         }
         var ordered = rows.OrderBy(r => r.Homeroom).ThenBy(r => r.Name).ThenBy(r => r.StudentId)
             .ThenBy(r => r.Subject).ToList();
-        var hs2 = Math.Max(1, rows.Select(r => r.Hs2.Length).DefaultIfEmpty().Max());
-        var hs3 = Math.Max(1, rows.Select(r => r.Hs3.Length).DefaultIfEmpty().Max());
         if (export)
-            return File(SemesterWorkbook.Create(ordered, hs2, hs3, semester),
+            return File(SemesterWorkbook.Create(ordered, semester),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 $"Bang-diem-{request.AcademicYear}-HK{semester}.xlsx");
 
         var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(rows.Count / (double)request.PageSize)));
         return Ok(new { Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
-            TotalCount = rows.Count, Page = page, request.PageSize, Hs2Count = hs2, Hs3Count = hs3 });
+            TotalCount = rows.Count, Page = page, request.PageSize });
+    }
+
+    private static string SchoolUsername(string? email, string sisUserId)
+    {
+        const string suffix = "@theolympiaschools.edu.vn";
+        var address = email?.Trim();
+        if (address?.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) == true)
+            return address[..^suffix.Length];
+
+        var username = sisUserId.Trim();
+        return username.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? username[..^suffix.Length] : username;
     }
 }

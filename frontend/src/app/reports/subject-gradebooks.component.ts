@@ -17,11 +17,11 @@ interface Assignment { id: number; name: string | null; courseName: string | nul
 interface Row { id: string; studentId: number; studentCode: string; name: string; grade: string | null; homeroom: string | null; courseId: string; courseName: string; assignmentId: string; assignment: string; assignmentGroup: string | null; dueAt: string | null; submittedAt: string | null; score: number | null; pointsPossible: number | null; letter: string | null; workflowState: string | null; missing: boolean; late: boolean; excused: boolean }
 interface Page { items: Row[]; summary: {total: number; submitted: number; missing: number; late: number; excused: number}; totalCount: number; page: number; pageSize: number }
 interface SemesterRow {
-  studentId: number; studentCode: string; name: string; grade: string | null; homeroom: string | null;
-  subject: string; hs2: (number | null)[]; hs3: (number | null)[]; average: number | null;
+  studentId: number; studentCode: string; sisId: string; name: string; grade: string | null; homeroom: string | null;
+  subject: string; canvasCourseCode: string; hs2: number | null; hs3: number | null; average: number | null;
 }
 interface SemesterPage {
-  items: SemesterRow[]; totalCount: number; page: number; pageSize: number; hs2Count: number; hs3Count: number;
+  items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
 }
 interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
 
@@ -105,7 +105,7 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                   }
                 </div>
                 @if (semesterView()) {
-                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS2 và HS3 theo thứ tự hạn nộp, giữ nguyên thang điểm từng bài. ĐTB lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'HS2 and HS3 retain their original scales in due-date order. Averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
+                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS2 (giữa kỳ) và HS3 (cuối kỳ) là trung bình cộng các bài đã chấm trong từng nhóm, bỏ qua bài được miễn. ĐTB học kỳ lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'HS2 (midterm) and HS3 (final) show the arithmetic mean of graded, non-excused assignments in each group. Semester averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
                 } @else {
                 <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
                 }
@@ -125,20 +125,21 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
               </h3>
               <div class="overflow-auto"><table class="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3">
                 <thead class="bg-[#f5f0f8]"><tr>
-                  <th>{{ l('Mã HS', 'Student code') }}</th><th>{{ l('Họ tên', 'Name') }}</th>
+                  <th>{{ l('Mã HS', 'Student code') }}</th><th>{{ l('SIS_ID Học sinh', 'Student SIS_ID') }}</th>
+                  <th>{{ l('Họ tên', 'Name') }}</th>
                   <th>{{ l('Khối', 'Grade') }}</th><th>{{ l('Lớp', 'Class') }}</th><th>{{ l('Môn học', 'Subject') }}</th>
-                  @for (slot of hs2Slots(); track slot) { <th>HS2 {{ l('lần', 'no.') }} {{ slot }}</th> }
-                  @for (slot of hs3Slots(); track slot) { <th>HS3 {{ l('lần', 'no.') }} {{ slot }}</th> }
+                  <th>{{ l('Mã lớp Canvas', 'Canvas course code') }}</th>
+                  <th>HS2 {{ l('(GHK)', '(Midterm)') }}</th><th>HS3 {{ l('(CHK)', '(Final)') }}</th>
                   <th>{{ l('ĐTB', 'Average') }} {{ applied?.term?.toUpperCase() }}</th>
                 </tr></thead>
                 <tbody class="divide-y divide-[#eee8f1]">
                   @for (row of result.items; track row) {
-                    <tr><td>{{ row.studentCode }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
+                    <tr><td>{{ row.studentCode }}</td><td>{{ row.sisId || '—' }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
                       <td>{{ row.grade ?? '—' }}</td><td>{{ row.homeroom ?? '—' }}</td><td>{{ row.subject }}</td>
-                      @for (slot of hs2Slots(); track slot) { <td>{{ row.hs2[slot - 1] ?? '—' }}</td> }
-                      @for (slot of hs3Slots(); track slot) { <td>{{ row.hs3[slot - 1] ?? '—' }}</td> }
+                      <td>{{ row.canvasCourseCode || '—' }}</td>
+                      <td>{{ row.hs2 ?? '—' }}</td><td>{{ row.hs3 ?? '—' }}</td>
                       <td class="bg-purple-50 font-semibold">{{ row.average ?? '—' }}</td></tr>
-                  } @empty { <tr><td [attr.colspan]="6 + result.hs2Count + result.hs3Count" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
+                  } @empty { <tr><td colspan="10" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
                 </tbody>
               </table></div>
             </div>
@@ -216,8 +217,6 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
 export class SubjectGradebooksComponent implements OnInit {
   readonly semesterView = signal(false);
   readonly semesterData = signal<SemesterPage | null>(null);
-  readonly hs2Slots = computed(() => Array.from({length: this.semesterData()?.hs2Count ?? 0}, (_, i) => i + 1));
-  readonly hs3Slots = computed(() => Array.from({length: this.semesterData()?.hs3Count ?? 0}, (_, i) => i + 1));
   readonly subjectChoices = computed(() => (this.options()?.subjects ?? []).map(s => ({value: s.id, label: s.name})));
   readonly primary = signal(false);
   private readonly http = inject(HttpClient); private readonly base = inject(BASE_PATH) + '/api/subject-gradebooks';
