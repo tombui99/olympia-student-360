@@ -58,6 +58,8 @@ internal sealed class CanvasSemesterGradeBuilder(AppDbContext db, List<CanvasRep
             var details = new List<CanvasGradebookDetail>();
             var totals = new Dictionary<(int Student, long Course, string Year, string Term), CanvasGradebookTotal>();
             var points = new Dictionary<CanvasSemesterGrade, Dictionary<string, GroupPoints>>();
+            var rules = new Dictionary<long, CanvasGroupRules>();
+            var candidates = new Dictionary<(CanvasSemesterGrade Row, string Category, long Group), List<CanvasGroupRules.Mark>>();
             var work = db.CanvasSubmissions.AsNoTracking()
                 .Where(s => s.StudentProfileId != null && s.Assignment != null && s.Assignment.Published)
                 .WhereMatchesAnyValue(s => s.CanvasCourseId, batch)
@@ -65,12 +67,17 @@ internal sealed class CanvasSemesterGradeBuilder(AppDbContext db, List<CanvasRep
                 {
                     s.Id, s.CanvasSubmissionId, s.CanvasAssignmentId, s.CanvasCourseId, s.SubmittedAt,
                     s.WorkflowState, s.Missing, s.Late, s.Grade, s.Excused,
+                    s.Assignment!.AssignmentGroupId, s.Assignment!.AssignmentGroupRules,
                     Student = s.StudentProfileId!.Value, Group = s.Assignment!.AssignmentGroupName,
                     Due = s.CachedDueDate ?? s.Assignment!.DueAt,
                     Possible = s.Assignment!.PointsPossible, s.Assignment!.OmitFromFinalGrade,
-                    Score = s.Excused != true && s.WorkflowState == "graded" ? s.Score : null
+                    // A student can resubmit after a grade was recorded. Canvas retains the
+                    // previous numeric mark until the teacher replaces or clears it.
+                    Score = s.Excused != true && (s.WorkflowState == "graded" ||
+                        s.WorkflowState == "submitted" && s.GradedAt != null) ? s.Score : null
                 });
             var groups = new Dictionary<string, string?>();
+            var skippedGroups = new HashSet<long>();
             await foreach (var mark in work.AsAsyncEnumerable().WithCancellation(ct))
             {
                 if (!directory.TryGetValue(mark.CanvasCourseId, out var label)) continue;
@@ -80,6 +87,7 @@ internal sealed class CanvasSemesterGradeBuilder(AppDbContext db, List<CanvasRep
                 if (!groups.TryGetValue(group, out var category))
                     groups[group] = category = CanvasReportFilters.AssessmentForGroup(group)
                         ?? CanvasReportFilters.CategoryForGroup(group);
+                if (category == null && mark.Score.HasValue) skippedGroups.Add(mark.CanvasAssignmentId);
                 var term = TermFor(year, group, mark.Due);
                 if (term == "YR" && mark.Due == null)
                 {
@@ -117,8 +125,25 @@ internal sealed class CanvasSemesterGradeBuilder(AppDbContext db, List<CanvasRep
                 if (mark.Score == null || mark.Possible is null or < 0) continue;
                 if (!points.TryGetValue(row, out var buckets)) points[row] = buckets = new();
                 if (!buckets.TryGetValue(category, out var bucket)) buckets[category] = bucket = new();
-                bucket.Earned += (decimal)mark.Score.Value;
-                bucket.Possible += (decimal)mark.Possible.Value;
+                var entry = new CanvasGroupRules.Mark(mark.CanvasAssignmentId, (decimal)mark.Score.Value, (decimal)mark.Possible.Value);
+                if (mark.AssignmentGroupId is long groupId && mark.AssignmentGroupRules != null)
+                {
+                    if (!rules.ContainsKey(groupId))
+                        rules[groupId] = JsonSerializer.Deserialize<CanvasGroupRules>(mark.AssignmentGroupRules)!;
+                    var groupKey = (row, category, groupId);
+                    if (!candidates.TryGetValue(groupKey, out var items)) candidates[groupKey] = items = new();
+                    items.Add(entry);
+                }
+                else bucket.Add(entry);
+            }
+            if (skippedGroups.Count > 0)
+                Console.WriteLine($"Canvas gradebook: {skippedGroups.Count} graded assignments with no mapped coefficient " +
+                    $"in course batch {batch[0]}–{batch[^1]}. Available in assignment detail only.");
+            // Apply rules per Canvas group and student before merging equivalent coefficients.
+            foreach (var (key, items) in candidates)
+            {
+                var bucket = points[key.Row][key.Category];
+                foreach (var item in rules[key.Group].Counted(items)) bucket.Add(item);
             }
             await MySqlRowBatchWriter.InsertAsync(db, details, ct);
             await MySqlRowBatchWriter.InsertAsync(db, totals.Values, ct);
@@ -184,6 +209,12 @@ internal sealed class CanvasSemesterGradeBuilder(AppDbContext db, List<CanvasRep
     {
         public decimal Earned { get; set; }
         public decimal Possible { get; set; }
+        internal void Add(CanvasGroupRules.Mark mark)
+        {
+            Earned += mark.Earned;
+            Possible += mark.Possible;
+        }
+
         public double? Mark() => Possible > 0
             ? (double)Math.Round(Earned * 10m / Possible, 1, MidpointRounding.AwayFromZero)
             : null;

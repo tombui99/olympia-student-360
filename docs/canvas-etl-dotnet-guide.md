@@ -386,8 +386,8 @@ final record counts but should never include either secret.
 
 ### Semester gradebook publication
 
-The same report transaction publishes `CanvasSemesterGrades` and the version 9 build marker.
-The first refresh upgrades a compatible version 7 or 8 warehouse without rebuilding its dashboard
+The same report transaction publishes `CanvasSemesterGrades` and the version 10 build marker.
+The first refresh upgrades a compatible version 7–9 warehouse without rebuilding its dashboard
 history. Backend deployment runs the report-only refresh after migrations. A fresh warehouse
 needs a completed Canvas import first. Before the first snapshot the summary returns HTTP 503.
 For a missed refresh, run **Sync Canvas data → reports-only** without importing Canvas again.
@@ -405,11 +405,17 @@ transcript average. A semester label such as HK1-HS1.3 takes precedence over the
 due date. Week and month still require a due date. Published, linked submissions remain
 visible in detail even when excluded from the final grade. Group scores use earned points
 divided by possible points for graded, non-excused work included in grades. A zero score
-counts and a missing score stays blank. Canvas drop rules are not imported. The transcript
+counts and a missing score stays blank. Canvas assignment group rules (drop lowest, drop highest, never drop) are imported on
+the next Canvas data sync and applied within each student/course/group before pooling points.
+A graded submission that is resubmitted retains its prior numeric score while it has a grading
+timestamp. The date-independent reread takes precedence over partial responses, including
+cleared and excused marks. The transcript
 average retains its course weighting and overrides.
 
 Deployment builds both reports from the last successful warehouse import. To recover
-historical grades missing in the warehouse run the Canvas import for the relevant courses.
+historical grades missing in the warehouse, run **Sync Canvas data → incremental** for the
+current-year roster and check the import log for unmatched grades and unmapped groups.
+The semester report shows both source sync completion and report preparation times.
 A reports-only refresh cannot obtain missing submissions. For the ICT example, compare
 HK1-HS1.1 through HS1.3, HS2 and HS3 against 100%, 75%, 89.47%, 90%, 90% respectively.
 Check the semester average against the transcript separately.

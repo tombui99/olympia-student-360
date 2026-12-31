@@ -23,7 +23,12 @@ public sealed partial class SubjectGradebooksController
 
         var snapshot = await db.CanvasDashboardAggregateBuilds.AsNoTracking()
             .Where(b => b.SchemaVersion >= CanvasDashboardAggregateService.ReportSchemaVersion)
-            .OrderByDescending(b => b.Id).Select(b => new { b.Id, b.CompletedAtUtc }).FirstOrDefaultAsync(ct);
+            .OrderByDescending(b => b.Id).Select(b => new
+            {
+                b.Id, b.CompletedAtUtc,
+                CanvasSyncUtc = db.CanvasSyncRuns.Where(run => run.Id == b.LastCompletedSyncRunId &&
+                    run.Status == "completed").Select(run => run.CompletedAtUtc).FirstOrDefault()
+            }).FirstOrDefaultAsync(ct);
         if (snapshot == null)
             return StatusCode(StatusCodes.Status503ServiceUnavailable,
                 new { Message = "Semester grades are being prepared. Retry after Canvas reporting completes." });
@@ -102,7 +107,7 @@ public sealed partial class SubjectGradebooksController
 
         var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(ordered.Count / (double)request.PageSize)));
         return Ok(new { CourseworkColumns = columns, Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
-            TotalCount = ordered.Count, Page = page, request.PageSize, SnapshotId = snapshot.Id, snapshot.CompletedAtUtc,
+            TotalCount = ordered.Count, Page = page, request.PageSize, SnapshotId = snapshot.Id, snapshot.CompletedAtUtc, snapshot.CanvasSyncUtc,
             ReportVersion = version });
 
         async Task<List<SemesterGradeRow>> BuildRows()

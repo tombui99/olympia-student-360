@@ -588,6 +588,7 @@ public class CanvasAssignment : BaseEntity
     public string? WorkflowState { get; set; }
     public long? AssignmentGroupId { get; set; }
     public string? AssignmentGroupName { get; set; }
+    public string? AssignmentGroupRules { get; set; }
     public string? GradingType { get; set; }
     public DateTime? UnlockAt { get; set; }
     public DateTime? LockAt { get; set; }

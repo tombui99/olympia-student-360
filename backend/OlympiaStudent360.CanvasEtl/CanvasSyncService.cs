@@ -381,7 +381,11 @@ internal sealed partial class CanvasSyncService
         var assignments = await _db.CanvasAssignments
             .Where(item => item.CanvasCourseId == sourceCourse.Id)
             .ToDictionaryAsync(item => item.CanvasAssignmentId, cancellationToken);
-        var assignmentGroupNames = sourceGroups.ToDictionary(item => item.Id, item => item.Name);
+        var groupsById = sourceGroups.ToDictionary(item => item.Id, item => new
+        {
+            item.Name,
+            Rules = item.Rules?.ForStorage()
+        });
         foreach (var source in sourceAssignments)
         {
             if (!assignments.TryGetValue(source.Id, out var assignment))
@@ -402,8 +406,9 @@ internal sealed partial class CanvasSyncService
             assignment.DueAt = source.DueAt;
             assignment.WorkflowState = source.WorkflowState;
             assignment.AssignmentGroupId = source.AssignmentGroupId;
-            assignment.AssignmentGroupName = source.AssignmentGroupId is { } groupId &&
-                assignmentGroupNames.TryGetValue(groupId, out var groupName) ? groupName : null;
+            var group = source.AssignmentGroupId is { } groupId ? groupsById.GetValueOrDefault(groupId) : null;
+            assignment.AssignmentGroupName = group?.Name;
+            assignment.AssignmentGroupRules = group?.Rules;
             assignment.GradingType = source.GradingType;
             assignment.UnlockAt = source.UnlockAt;
             assignment.LockAt = source.LockAt;
@@ -745,7 +750,8 @@ internal sealed partial class CanvasSyncService
         CanvasAssignment => property is nameof(CanvasAssignment.CanvasCourseId) or nameof(CanvasAssignment.PointsPossible)
             or nameof(CanvasAssignment.DueAt) or nameof(CanvasAssignment.AssignmentGroupName)
             or nameof(CanvasAssignment.Published) or nameof(CanvasAssignment.OmitFromFinalGrade)
-            or nameof(CanvasAssignment.Name),
+            or nameof(CanvasAssignment.Name) or nameof(CanvasAssignment.AssignmentGroupRules)
+            or nameof(CanvasAssignment.AssignmentGroupId),
         CanvasEnrollment => property is nameof(CanvasEnrollment.CanvasCourseId),
         CanvasCourseScore => property is nameof(CanvasCourseScore.StudentProfileId) or nameof(CanvasCourseScore.CanvasEnrollmentId)
             or nameof(CanvasCourseScore.GradingPeriodTitle) or nameof(CanvasCourseScore.GradingPeriodEndDate)

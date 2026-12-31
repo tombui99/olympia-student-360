@@ -795,6 +795,7 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
             assignment.Property(a => a.Name).HasMaxLength(500);
             assignment.Property(a => a.WorkflowState).HasMaxLength(50);
             assignment.Property(a => a.AssignmentGroupName).HasMaxLength(255);
+            assignment.Property(a => a.AssignmentGroupRules).HasColumnType("text");
             assignment.Property(a => a.GradingType).HasMaxLength(50);
             assignment.HasIndex(a => a.CanvasAssignmentId).IsUnique();
             assignment.HasIndex(a => a.CanvasCourseId);

@@ -18,7 +18,7 @@ public sealed class CanvasDashboardAggregateService
 {
     // v7 already contains compatible dashboard/leadership rows. Upgrade only the semester facts.
     private const int DashboardSchemaVersion = 7;
-    public const int ReportSchemaVersion = 9;
+    public const int ReportSchemaVersion = 10;
     public const string FinalScoreAverage = "canvas-final-score-avg";
     public const string CurrentScoreAverage = "canvas-current-score-avg";
     public const string SubmissionScoreAverage = "canvas-submission-score-percent-avg";

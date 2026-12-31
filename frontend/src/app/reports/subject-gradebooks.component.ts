@@ -21,7 +21,7 @@ interface SemesterRow {
   subject: string; canvasCourseCode: string; coursework: Record<string, number | null>; hs2: number | null; hs3: number | null; average: number | null;
 }
 interface SemesterPage {
-  snapshotId: number; completedAtUtc: string; reportVersion: string;
+  snapshotId: number; canvasSyncUtc?: string | null; completedAtUtc: string; reportVersion: string;
   courseworkColumns: string[]; items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
 }
 interface Query { snapshotId?: number; academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; assignmentSearch?: string; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
@@ -124,8 +124,11 @@ interface Query { snapshotId?: number; academicYear: string; term: string; cours
               <h3 class="p-4 font-semibold">{{ applied?.academicYear }} · {{ applied?.term?.toUpperCase() }} · {{ subjectNames(applied) }}
                 @if (applied?.grade) { · {{ l('Khối', 'Grade') }} {{ applied?.grade }} }
                 @if (applied?.homeroom) { · {{ applied?.homeroom }} }
+                @if (result.canvasSyncUtc) {
+                  <span class="mt-1 block text-xs font-normal text-[#6f6877]">{{ l('Đồng bộ Canvas lúc', 'Canvas synced at') }} {{ date(result.canvasSyncUtc) }}</span>
+                }
                 @if (result.completedAtUtc) {
-                  <span class="mt-1 block text-xs font-normal text-[#6f6877]">{{ l('Cập nhật lúc', 'Updated') }} {{ date(result.completedAtUtc) }}</span>
+                  <span class="mt-1 block text-xs font-normal text-[#6f6877]">{{ l('Tổng hợp lúc', 'Report built at') }} {{ date(result.completedAtUtc) }}</span>
                 }
               </h3>
               <div class="overflow-auto"><table class="w-full text-left text-sm [&_td]:px-4 [&_td]:py-3 [&_th]:whitespace-nowrap [&_th]:px-4 [&_th]:py-3">

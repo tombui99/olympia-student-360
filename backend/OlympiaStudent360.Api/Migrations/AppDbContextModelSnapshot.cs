@@ -343,6 +343,9 @@ namespace OlympiaStudent360.Api.Migrations
                         .HasMaxLength(255)
                         .HasColumnType("varchar(255)");
 
+                    b.Property<string>("AssignmentGroupRules")
+                        .HasColumnType("text");
+
                     b.Property<long>("CanvasAssignmentId")
                         .HasColumnType("bigint");
 

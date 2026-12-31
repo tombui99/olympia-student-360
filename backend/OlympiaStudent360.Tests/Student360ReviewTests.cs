@@ -89,6 +89,20 @@ public sealed partial class MySqlResilienceTests
     }
 
     [Fact]
+    public void GroupRulesApplyToTotalPointsAndRespectProtectedAssignments()
+    {
+        var rules = JsonSerializer.Deserialize<CanvasGroupRules>(
+            """{"drop_lowest":1,"drop_highest":1,"never_drop":["4"]}""",
+            new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        var restored = JsonSerializer.Deserialize<CanvasGroupRules>(rules.ForStorage()!)!;
+        // Dropping 50/100 improves the group more than dropping 0/1. The 0/10 is protected.
+        var counted = restored.Counted([new(1, 50, 100), new(2, 0, 1), new(3, 100, 100), new(4, 0, 10)]);
+        Assert.Equal(new long[] { 2, 4 }, counted.Select(item => item.AssignmentId).Order().ToArray());
+        Assert.Single(new CanvasGroupRules(1).Counted([new(1, 6, 10)]));
+        Assert.Null(new CanvasGroupRules().ForStorage());
+    }
+
+    [Fact]
     public void CanvasGroupUsesTotalPointsAndRoundsOnce()
     {
         var group = new CanvasSemesterGradeBuilder.GroupPoints();
@@ -122,9 +136,22 @@ public sealed partial class MySqlResilienceTests
             db.CanvasSubmissions.Add(new CanvasSubmission
             {
                 Student = student, CanvasUserId = 4, CanvasCourseId = 100, CanvasSubmissionId = id + 100,
-                WorkflowState = "graded", Score = earned, GradedAt = due,
+                WorkflowState = id == 501 ? "submitted" : "graded", Score = earned, GradedAt = due,
                 Assignment = new CanvasAssignment { CanvasAssignmentId = id, Course = course, Published = true,
                     AssignmentGroupName = "HK1-HS1.3", PointsPossible = possible }
+            });
+        }
+        // A zero can be a genuine grade. Only a group rule may drop it. These assignments
+        // deliberately have no due date, as is common for imported coursework.
+        foreach (var (id, score) in new[] { (503, 0), (504, 8), (505, 8) })
+        {
+            db.CanvasSubmissions.Add(new CanvasSubmission
+            {
+                Student = student, CanvasUserId = 4, CanvasCourseId = 100, CanvasSubmissionId = id + 100,
+                WorkflowState = "graded", Score = score, GradedAt = due,
+                Assignment = new CanvasAssignment { CanvasAssignmentId = id, Course = course, Published = true,
+                    AssignmentGroupId = 12, AssignmentGroupName = "HK1-HS1.1", PointsPossible = 10,
+                    AssignmentGroupRules = new CanvasGroupRules(DropLowest: 1).ForStorage() }
             });
         }
         var enrollment = new CanvasEnrollment { Course = course, Student = student, CanvasEnrollmentId = 400, CanvasUserId = 4 };
@@ -155,10 +182,12 @@ public sealed partial class MySqlResilienceTests
             return JsonSerializer.SerializeToElement(response.Value);
         }
         var detail = SubjectResult(await controller.Run(request, default));
-        Assert.Equal(3, detail.Summary.Total);
+        Assert.Equal(6, detail.Summary.Total);
+        Assert.Equal(0d, detail.Items.Single(x => x.AssignmentId == "503").Score);
         Assert.Equal(45d, detail.Items.Single(x => x.AssignmentId == "500").Score);
         var first = await Page();
         var row = first.GetProperty("Items")[0];
+        Assert.Equal(8d, row.GetProperty("Coursework").GetProperty("HS1.1").GetDouble());
         Assert.Equal(8.9d, row.GetProperty("Coursework").GetProperty("HS1.3").GetDouble());
         Assert.Equal(9d, row.GetProperty("Hs2").GetDouble());
         Assert.Equal(8.6d, row.GetProperty("Average").GetDouble());
@@ -170,6 +199,7 @@ public sealed partial class MySqlResilienceTests
             var data = workbook.WorkbookPart!.WorksheetParts.Single().Worksheet
                 .Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>().Last();
             var cells = data.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
+            Assert.Equal("8.0", cells[7].CellValue!.Text);
             Assert.Equal("8.9", cells[9].CellValue!.Text);
             Assert.Equal("9.0", cells[12].CellValue!.Text);
             Assert.Equal("8.6", cells[14].CellValue!.Text);

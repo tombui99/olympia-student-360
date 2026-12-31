@@ -79,8 +79,10 @@ public sealed class CanvasApiClientTests
             queries.Add(query);
             const string recent = """{"id":101,"user_id":7,"assignment_id":11,"score":9,"graded_at":"2026-12-12T12:00:00Z"}""";
             const string older = """{"id":102,"user_id":7,"assignment_id":12,"score":45,"graded_at":"2026-10-01T12:00:00Z"}""";
-            var body = query.Contains("assignment_ids[]") ? $"[{recent},{older}]" :
-                query.Contains("graded_since=") ? $"[{recent}]" : "[]";
+            const string cleared = """{"id":103,"user_id":7,"assignment_id":13,"score":null,"excused":true}""";
+            const string stale = """{"id":103,"user_id":7,"assignment_id":13,"score":0,"graded_at":"2026-12-12T11:00:00Z"}""";
+            var body = query.Contains("assignment_ids[]") ? $"[{recent},{older},{cleared}]" :
+                query.Contains("graded_since=") ? $"[{recent},{stale}]" : "[]";
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body) });
         });
         using var http = new HttpClient(handler);
@@ -90,9 +92,12 @@ public sealed class CanvasApiClientTests
             SinceUtc = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero)
         });
 
-        var submissions = await client.GetSubmissions(100, [7], default, [11, 12]);
+        var submissions = await client.GetSubmissions(100, [7], default, [11, 12, 13]);
 
-        Assert.Equal(2, submissions.Count);
+        Assert.Equal(3, submissions.Count);
+        var excused = Assert.Single(submissions, s => s.AssignmentId == 13);
+        Assert.True(excused.Excused);
+        Assert.Null(excused.Score);
         Assert.Equal(45d, Assert.Single(submissions, s => s.AssignmentId == 12).Score);
         Assert.Equal(3, queries.Count);
         Assert.All(queries, query => Assert.Contains("student_ids[]=7", query));

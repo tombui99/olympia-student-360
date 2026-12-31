@@ -154,7 +154,8 @@ internal sealed partial class CanvasApiClient
         }
 
         var submissions = new List<CanvasSubmissionDto>();
-        var assessmentFilters = (assessmentIds ?? Array.Empty<long>()).Distinct().Order().Chunk(20)
+        var assessments = (assessmentIds ?? Array.Empty<long>()).ToHashSet();
+        var assessmentFilters = assessments.Order().Chunk(20)
             .Select(ids => string.Concat(ids.Select(id => $"&assignment_ids[]={id}"))).ToArray();
         // Keep URLs bounded while ensuring Canvas never returns records for former students.
         foreach (var studentBatch in studentIds.Distinct().Order().Chunk(50))
@@ -189,7 +190,10 @@ internal sealed partial class CanvasApiClient
 
         return submissions
             .GroupBy(SubmissionKey)
-            .Select(group => group.OrderByDescending(item => item.GradedAt ?? item.SubmittedAt).First())
+            // The unfiltered assessment read runs last. A clearing or excusal can remove
+            // graded_at, so choosing the newest grade timestamp can resurrect a stale score.
+            .Select(group => assessments.Contains(group.Last().AssignmentId)
+                ? group.Last() : group.OrderByDescending(row => row.GradedAt ?? row.SubmittedAt).First())
             .ToList();
     }
 

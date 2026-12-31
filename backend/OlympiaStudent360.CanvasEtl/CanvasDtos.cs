@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using OlympiaStudent360.Api.Core.Services;
 
 namespace OlympiaStudent360.CanvasEtl;
 
@@ -69,7 +70,8 @@ internal sealed record CanvasAssignmentDto(
 
 internal sealed record CanvasAssignmentGroupDto(
     [property: JsonPropertyName("id")] long Id,
-    [property: JsonPropertyName("name")] string? Name);
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("rules")] CanvasGroupRules? Rules = null);
 
 internal sealed record CanvasUserDto(
     [property: JsonPropertyName("id")] long Id,
