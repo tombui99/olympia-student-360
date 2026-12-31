@@ -24,7 +24,7 @@ interface SemesterPage {
   snapshotId: number; completedAtUtc: string; reportVersion: string;
   items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
 }
-interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
+interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; assignmentSearch?: string; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
 
 @Component({
   selector: 'app-subject-gradebooks', imports: [FormsModule, RouterLink, SearchableMultiSelectComponent, SisTranscriptSummaryComponent],
@@ -100,9 +100,10 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                   <label>{{ l('Hệ số / đầu điểm', 'Coefficient / assessment') }}<select name="category" [(ngModel)]="query.assessmentCategory">@for (category of categories; track category) { <option [value]="category">{{ category === 'all' ? l('Tất cả', 'All') : category === 'GPA' ? l('Nhóm bài tập GPA', 'GPA assignment group') : category }}</option> }</select></label>
                   <label>{{ l('Trạng thái nộp bài', 'Submission status') }}<select name="status" [(ngModel)]="query.status">@for (status of statuses; track status) { <option [value]="status">{{ statusLabel(status) }}</option> }</select></label>
                   <label>{{ l('Tháng', 'Month') }}<select name="month" [(ngModel)]="query.month" (ngModelChange)="query.weekStart = null"><option [ngValue]="null">{{ l('Tất cả tháng', 'All months') }}</option>@for (month of months; track month) { <option [ngValue]="month">{{ monthLabel(month) }}</option> }</select></label>
-                  <label>{{ l('Tuần', 'Week') }}<select name="week" [(ngModel)]="query.weekStart" [disabled]="query.month === null"><option [ngValue]="null">{{ l('Tất cả tuần', 'All weeks') }}</option>@for (week of weeks(); track week.value) { <option [ngValue]="week.value">{{ week.label }}</option> }</select></label>
-                  <label>{{ l('Tìm bài tập', 'Find assignment') }}<input class="h-11 rounded-md border p-2" name="assignmentSearch" [(ngModel)]="assignmentSearch" (ngModelChange)="searchAssignments()" [disabled]="!gradebook" maxlength="100" /></label>
-                  <label>{{ l('Bài tập', 'Assignment') }}<select name="assignment" [(ngModel)]="query.assignmentId" [disabled]="!gradebook"><option [ngValue]="null">{{ l('Tất cả bài tập', 'All assignments') }}</option>@for (assignment of assignments(); track assignment.id) { <option [ngValue]="assignment.id">{{ assignment.name }} · {{ assignment.courseName }}</option> }</select></label>
+                  <label>{{ l('Tuần', 'Week') }}<select name="week" [(ngModel)]="query.weekStart"><option [ngValue]="null">{{ l('Tất cả tuần', 'All weeks') }}</option>@for (week of weeks(); track week.value) { <option [ngValue]="week.value">{{ week.label }}</option> }</select></label>
+                  <label>{{ l('Tìm bài tập', 'Find assignment') }}<input class="h-11 rounded-md border p-2" placeholder="{{ l('Nhập tên bài tập…', 'Enter assignment name…') }}" name="assignmentSearch" [(ngModel)]="assignmentSearch" (ngModelChange)="searchAssignments()" maxlength="100" /></label>
+                  <label>{{ l('Bài tập', 'Assignment') }}<select name="assignment" [(ngModel)]="query.assignmentId" (focus)="ensureAssignments()">
+                    <option [ngValue]="null">{{ assignmentPending() ? l('Đang tải…', 'Loading…') : assignmentSearch.trim() ? l('Tất cả bài tập khớp tên', 'All matching assignments') : l('Tất cả bài tập', 'All assignments') }}</option>@for (assignment of assignments(); track assignment.id) { <option [ngValue]="assignment.id">{{ assignment.name }} · {{ assignment.courseName }}</option> }</select></label>
                   }
                 </div>
                 @if (semesterView()) {
@@ -271,18 +272,45 @@ export class SubjectGradebooksComponent implements OnInit {
       this.query.subjectIds = [];
       this.query.allSubjects = true;
     }
+    this.assignmentPending.set(false);
     this.gradebook = value; this.query.courseId = value.startsWith('course:') ? Number(value.slice(7)) : null;
     this.query.masterClassId = value.startsWith('master:') ? Number(value.slice(7)) : null;
-    this.query.assignmentId = null; this.assignmentSearch = ''; this.assignments.set([]); this.loadAssignments();
+    this.query.assignmentId = null; this.assignmentSearch = ''; this.assignments.set([]);
+    clearTimeout(this.assignmentTimer);
+    this.assignmentGeneration++;
+    if (value) this.loadAssignments();
   }
-  searchAssignments(): void { clearTimeout(this.assignmentTimer); this.assignmentTimer = setTimeout(() => this.loadAssignments(), 250); }
+  readonly assignmentPending = signal(false);
+  ensureAssignments(): void {
+    if (!this.assignmentPending() && !this.assignments().length) this.loadAssignments();
+  }
+  searchAssignments(): void {
+    this.query.assignmentId = null;
+    this.assignments.set([]);
+    this.assignmentGeneration++;
+    this.assignmentPending.set(true);
+    clearTimeout(this.assignmentTimer);
+    this.assignmentTimer = setTimeout(() => this.loadAssignments(), 250);
+  }
   loadAssignments(): void {
     const generation = ++this.assignmentGeneration;
-    if (!this.gradebook) return;
+    this.assignmentPending.set(true);
     let params = new HttpParams().set('search', this.assignmentSearch);
+    for (const id of this.query.subjectIds) params = params.append('subjectIds', id);
     if (this.query.courseId) params = params.set('courseId', this.query.courseId);
     if (this.query.masterClassId) params = params.set('masterClassId', this.query.masterClassId);
-    this.http.get<Assignment[]>(`${this.base}/assignments`, { params }).subscribe({ next: data => { if (generation === this.assignmentGeneration) this.assignments.set(data); }, error: () => this.error.set(this.l('Không tải được danh sách bài tập.', 'Unable to load assignments.')) });
+    this.http.get<Assignment[]>(`${this.base}/assignments`, { params }).subscribe({
+      next: data => {
+        if (generation !== this.assignmentGeneration) return;
+        this.assignmentPending.set(false);
+        this.assignments.set(data);
+      },
+      error: () => {
+        if (generation !== this.assignmentGeneration) return;
+        this.assignmentPending.set(false);
+        this.error.set(this.l('Không tải được danh sách bài tập.', 'Unable to load assignments.'));
+      }
+    });
   }
   navigateTabs(event: KeyboardEvent, first: HTMLButtonElement, last: HTMLButtonElement): void {
     let target: HTMLButtonElement;
@@ -313,7 +341,7 @@ export class SubjectGradebooksComponent implements OnInit {
   selectSubjects(values: Array<string | number>): void {
     this.query.subjectIds = values.map(Number);
     this.query.allSubjects = values.length === 0;
-    if (this.gradebook) this.selectGradebook('');
+    this.selectGradebook('');
   }
 
   subjectNames(query: Query | null): string {
@@ -322,7 +350,7 @@ export class SubjectGradebooksComponent implements OnInit {
   }
 
   run(page: number, useApplied = false): void {
-    const query = useApplied ? this.applied : {...this.query, subjectIds: [...this.query.subjectIds]};
+    const query = useApplied ? this.applied : {...this.query, assignmentSearch: this.assignmentSearch.trim(), subjectIds: [...this.query.subjectIds]};
     if (!query) return;
     const generation = ++this.generation;
     this.loading.set(true);
@@ -417,7 +445,7 @@ export class SubjectGradebooksComponent implements OnInit {
       const rows = await this.excel.collectPages<Row>(async (page, pageSize) => { const result = await firstValueFrom(this.http.post<Page>(`${this.base}/run`, {...query, page, pageSize})); return {...result, totalPages: Math.ceil(result.totalCount / result.pageSize)}; });
       const headings = this.headings();
       await this.excel.download<Row>({fileName: 'subject-gradebook-' + query.academicYear, title: this.l('Sổ điểm bộ môn', 'Subject gradebook'), period: query.academicYear + ' · ' + query.term,
-        filters: [[this.l('Môn học', 'Subject'), this.subjectNames(query)], ['Master Class', this.options()?.masterClasses.find(item => item.id === query.masterClassId)?.name ?? '—'], [headings[2], this.options()?.courses.find(item => item.id === query.courseId)?.name ?? this.l('Tất cả', 'All')], [this.l('Khối', 'Grade'), query.grade || this.l('Tất cả', 'All')], [this.l('Lớp', 'Class'), query.homeroom || this.l('Tất cả', 'All')], [headings[4], query.assessmentCategory], [this.l('Bài tập', 'Assignment'), this.assignments().find(item => item.id === query.assignmentId)?.name ?? (query.assignmentId ? String(query.assignmentId) : this.l('Tất cả', 'All'))], [headings[6], this.statusLabel(query.status)], [this.l('Tháng / tuần', 'Month / week'), [query.month ? this.monthForYear(query.month, query.academicYear) : '', query.weekStart ?? ''].filter(Boolean).join(' · ') || this.l('Tất cả', 'All')]],
+        filters: [[this.l('Môn học', 'Subject'), this.subjectNames(query)], ['Master Class', this.options()?.masterClasses.find(item => item.id === query.masterClassId)?.name ?? '—'], [headings[2], this.options()?.courses.find(item => item.id === query.courseId)?.name ?? this.l('Tất cả', 'All')], [this.l('Khối', 'Grade'), query.grade || this.l('Tất cả', 'All')], [this.l('Lớp', 'Class'), query.homeroom || this.l('Tất cả', 'All')], [headings[4], query.assessmentCategory], [this.l('Bài tập', 'Assignment'), this.assignments().find(item => item.id === query.assignmentId)?.name ?? (query.assignmentId ? String(query.assignmentId) : query.assignmentSearch || this.l('Tất cả', 'All'))], [headings[6], this.statusLabel(query.status)], [this.l('Tháng / tuần', 'Month / week'), [query.month ? this.monthForYear(query.month, query.academicYear) : '', query.weekStart ?? ''].filter(Boolean).join(' · ') || this.l('Tất cả', 'All')]],
         columns: [{header: headings[0], value: row => row.name}, {header: this.l('Mã HS', 'Student code'), value: row => row.studentCode}, {header: headings[1], value: row => [row.grade, row.homeroom].filter(Boolean).join(' / ')}, {header: headings[2], value: row => row.courseName}, {header: headings[3], value: row => row.assignment}, {header: headings[4], value: row => row.assignmentGroup}, {header: headings[5], value: row => row.score, format: 'decimal'}, {header: this.l('Điểm tối đa', 'Possible points'), value: row => row.pointsPossible, format: 'decimal'}, {header: this.l('Điểm chữ', 'Letter mark'), value: row => row.letter}, {header: headings[6], value: row => this.rowStatus(row)}, {header: headings[7], value: row => this.date(row.dueAt)}, {header: headings[8], value: row => this.date(row.submittedAt)}], rows});
     } catch (failure) {
       if (semester && failure instanceof HttpErrorResponse && failure.status === 409) {

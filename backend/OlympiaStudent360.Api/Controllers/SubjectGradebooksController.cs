@@ -52,10 +52,11 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
     }
 
     [HttpGet("assignments")]
-    public async Task<IActionResult> Assignments(long? courseId, int? masterClassId, string? search, CancellationToken ct)
+    public async Task<IActionResult> Assignments(long? courseId, int? masterClassId, string? search, CancellationToken ct,
+        [FromQuery] long[]? subjectIds = null)
     {
         if (!access.Current.CanAccessAcademic) return Forbid();
-        if (courseId is null && masterClassId is null) return Ok(Array.Empty<object>());
+        if (subjectIds is { Length: > 1000 }) return BadRequest();
         var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
         var query = db.CanvasAssignments.AsNoTracking().Where(assignment => assignment.Published &&
             db.CanvasEnrollments.Any(enrollment => enrollment.CanvasCourseId == assignment.CanvasCourseId &&
@@ -63,6 +64,12 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
         if (courseId != null) query = query.Where(assignment => assignment.CanvasCourseId == courseId);
         if (masterClassId != null) query = query.Where(assignment => db.MasterClassCourses.Any(course =>
             course.MasterClassId == masterClassId && course.CanvasCourseId == assignment.CanvasCourseId));
+        if (subjectIds is { Length: > 0 })
+        {
+            var ids = await CanvasReportFilters.AccountAndDescendantIds(db, subjectIds, ct);
+            query = query.Where(a => a.Course!.CanvasAccountId != null)
+                .WhereMatchesAnyValue(a => a.Course!.CanvasAccountId!.Value, ids);
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             var term = search.Trim()[..Math.Min(search.Trim().Length, 100)];
@@ -103,6 +110,11 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
             (row.Student!.GradeLevel ?? row.Student.CanvasGradeLevel ?? row.Assignment!.Course!.CanvasGradeLevel) == request.Grade);
         if (request.Homeroom is { Length: > 0 }) query = query.Where(row => row.Student!.Homeroom == request.Homeroom);
         if (request.AssignmentId != null) query = query.Where(row => row.CanvasAssignmentId == request.AssignmentId);
+        else if (!string.IsNullOrWhiteSpace(request.AssignmentSearch))
+        {
+            var search = request.AssignmentSearch.Trim();
+            query = query.Where(row => row.Assignment!.Name != null && row.Assignment.Name.Contains(search));
+        }
         if (category != "all")
         {
             var names = await query.Select(row => row.Assignment!.AssignmentGroupName).Distinct().ToListAsync(ct);
@@ -140,12 +152,12 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
                 row.WorkflowState != "submitted" && row.WorkflowState != "graded" && row.WorkflowState != "pending_review"),
             _ => query
         };
-        var total = await query.CountAsync(ct);
-        var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(total / (double)request.PageSize)));
         var summary = await query.GroupBy(_ => 1).Select(group => new SubjectGradebookSummary(group.Count(),
             group.Count(row => row.Excused != true && (row.SubmittedAt != null || row.WorkflowState == "submitted" || row.WorkflowState == "graded" || row.WorkflowState == "pending_review")),
             group.Count(row => row.Excused != true && row.Missing), group.Count(row => row.Excused != true && row.Late),
             group.Count(row => row.Excused == true))).SingleOrDefaultAsync(ct) ?? new(0, 0, 0, 0, 0);
+        var total = summary.Total;
+        var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(total / (double)request.PageSize)));
         var rows = await query.OrderBy(row => row.Student!.Homeroom).ThenBy(row => row.Student!.FullName)
             .ThenBy(row => row.CanvasCourseId).ThenBy(row => row.CanvasAssignmentId).ThenBy(row => row.Id)
             .Skip((page - 1) * request.PageSize).Take(request.PageSize).Select(row => new SubjectGradebookRow(
@@ -204,6 +216,7 @@ public sealed record SubjectGradebookQuery
     internal long[] SelectedSubjects => SubjectId.HasValue ? [SubjectId.Value] : SubjectIds;
     internal bool ValidSubjects => SubjectIds.Length <= 1000 && SelectedSubjects.All(id => id > 0) &&
         !(SubjectId.HasValue && SubjectIds.Length > 0) && !(AllSubjects && SelectedSubjects.Length > 0);
+    [MaxLength(100)] public string? AssignmentSearch { get; init; }
     public long? AssignmentId { get; init; }
     public string? Grade { get; init; }
     public string? Homeroom { get; init; }
