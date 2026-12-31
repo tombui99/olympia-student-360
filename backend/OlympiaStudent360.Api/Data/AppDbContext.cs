@@ -820,6 +820,8 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
             enrollment.HasIndex(e => e.CanvasUserId);
             enrollment.HasIndex(e => e.CanvasCourseSectionId);
             enrollment.HasIndex(e => e.StudentProfileId);
+            // The existing course FK index predates the covering gradebook index.
+            enrollment.HasIndex(e => e.CanvasCourseId);
             enrollment.HasIndex(e => new { e.CanvasCourseId, e.StudentProfileId })
                 .HasDatabaseName("IX_CanvasEnrollments_GradebookOptions");
             enrollment.HasOne(e => e.Course).WithMany(c => c.Enrollments)

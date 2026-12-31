@@ -220,7 +220,11 @@ public sealed partial class MySqlResilienceTests
         Assert.Equal(2, Assert.IsAssignableFrom<IEnumerable<object>>(allowed.Value).Count());
         var request = new SubjectGradebookQuery { AcademicYear = "2026-2027", CourseId = 100 };
         Assert.Equal(2, SubjectResult(await controller.Run(request, default)).TotalCount);
-        Assert.Equal(2, (await db.CanvasGradebookTotals.SingleAsync()).Total);
+        var totals = await db.CanvasGradebookTotals.OrderBy(row => row.Term).ToListAsync();
+        Assert.Equal(2, totals.Count);
+        Assert.All(totals, row => Assert.Equal(1, row.Total));
+        Assert.Contains(totals, row => row.Term == "hk1");
+        Assert.Contains(totals, row => row.Term == "YR");
         Assert.Single(SubjectResult(await controller.Run(request with { AssignmentSearch = "Undated" }, default)).Items);
         Assert.Equal("1001", Assert.Single(SubjectResult(await controller.Run(request with { Month = 11 }, default)).Items).AssignmentId);
         access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("All");
