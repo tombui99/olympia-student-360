@@ -20,7 +20,7 @@ test('gradebook pagination and Excel keep the applied filters after pending edit
   const injector = createEnvironmentInjector([
     {provide: BASE_PATH, useValue: 'http://test'},
     {provide: LanguageService, useValue: {language: () => 'vi'}},
-    {provide: HttpClient, useValue: {post: (url, query) => { calls.push({...query}); return of({items: [row], totalCount: 21, page: query.page, pageSize: query.pageSize, summary: {total: 21, submitted: 20, missing: 1, late: 0, excused: 0}}); }}},
+    {provide: HttpClient, useValue: {post: (url, query) => { calls.push({...query}); return of({snapshotId: 12, items: [row], totalCount: 21, page: query.page, pageSize: query.pageSize, summary: {total: 21, submitted: 20, missing: 1, late: 0, excused: 0}}); }}},
     {provide: ReportExcelExportService, useValue: {collectPages: async loader => (await loader(1, 1000)).items, download: async definition => { exported = definition; }}},
   ]);
   try {
@@ -31,6 +31,8 @@ test('gradebook pagination and Excel keep the applied filters after pending edit
     component.run(2, true);
     await component.exportExcel();
     for (const call of calls) { assert.equal(call.assessmentCategory, 'HS1.1'); assert.equal(call.month, 11); assert.equal(call.weekStart, '2026-11-30'); }
+    assert.equal(calls[1].snapshotId, 12);
+    assert.equal(calls[2].snapshotId, 12);
     assert.equal(calls[1].page, 2); assert.equal(calls[2].pageSize, 1000);
     assert.equal(exported.columns.find(column => column.header === 'Điểm').value(row), 0);
     assert.equal(exported.columns.find(column => column.header === 'Mã HS').value(row), '001');
@@ -62,7 +64,7 @@ test('semester pagination and Excel pin the same published snapshot and applied 
     {provide: HttpClient, useValue: {post: (url, body) => {
       requests.push({url, body});
       if (url.includes('export=true')) return of(new Blob());
-      return of({items: [], totalCount: 40, page: body.page, pageSize: 20,
+      return of({courseworkColumns: [], items: [], totalCount: 40, page: body.page, pageSize: 20,
         snapshotId: 42, reportVersion: 'applied-version', completedAtUtc: '2026-12-01T00:00:00Z'});
     }}},
     {provide: ReportExcelExportService, useValue: {}},

@@ -15,16 +15,16 @@ interface Master { id: number; name: string; grade: string; courseIds: number[] 
 interface Options { courses: Course[]; masterClasses: Master[]; subjects: {id: number; name: string}[]; cohorts: {grade: string | null; homeroom: string}[]; academicYears: string[]; canManageMasterClasses: boolean }
 interface Assignment { id: number; name: string | null; courseName: string | null; assignmentGroupName: string | null }
 interface Row { id: string; studentId: number; studentCode: string; name: string; grade: string | null; homeroom: string | null; courseId: string; courseName: string; assignmentId: string; assignment: string; assignmentGroup: string | null; dueAt: string | null; submittedAt: string | null; score: number | null; pointsPossible: number | null; letter: string | null; workflowState: string | null; missing: boolean; late: boolean; excused: boolean }
-interface Page { items: Row[]; summary: {total: number; submitted: number; missing: number; late: number; excused: number}; totalCount: number; page: number; pageSize: number }
+interface Page { snapshotId?: number; items: Row[]; summary: {total: number; submitted: number; missing: number; late: number; excused: number}; totalCount: number; page: number; pageSize: number }
 interface SemesterRow {
   studentId: number; studentCode: string; sisId: string; name: string; grade: string | null; homeroom: string | null;
-  subject: string; canvasCourseCode: string; hs2: number | null; hs3: number | null; average: number | null;
+  subject: string; canvasCourseCode: string; coursework: Record<string, number | null>; hs2: number | null; hs3: number | null; average: number | null;
 }
 interface SemesterPage {
   snapshotId: number; completedAtUtc: string; reportVersion: string;
-  items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
+  courseworkColumns: string[]; items: SemesterRow[]; totalCount: number; page: number; pageSize: number;
 }
-interface Query { academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; assignmentSearch?: string; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
+interface Query { snapshotId?: number; academicYear: string; term: string; courseId: number | null; masterClassId: number | null; subjectIds: number[]; allSubjects: boolean; assignmentId: number | null; assignmentSearch?: string; grade: string; homeroom: string; assessmentCategory: string; status: string; month: number | null; weekStart: string | null }
 
 @Component({
   selector: 'app-subject-gradebooks', imports: [FormsModule, RouterLink, SearchableMultiSelectComponent, SisTranscriptSummaryComponent],
@@ -48,7 +48,7 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
         @if (!primary()) {
           <header class="flex flex-wrap items-start justify-between gap-3">
             <div><p class="text-xs font-bold uppercase tracking-[0.15em] text-[#8a6811]">BCM · Canvas</p><h2 class="mt-2 text-3xl font-semibold">{{ l('Sổ điểm bộ môn', 'Subject gradebooks') }}</h2>
-              <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Xem điểm từng bài tập hoặc tổng hợp HS2, HS3 và ĐTB học kỳ theo môn.', 'View assignment details or semester midterms, finals and subject averages.') }}</p></div>
+              <p class="mt-2 max-w-3xl text-sm text-[#6f6877]">{{ l('Xem điểm từng bài tập hoặc tổng hợp HS1, HS2, HS3 và ĐTB học kỳ theo môn.', 'View assignment details or semester coursework, midterms, finals and subject averages.') }}</p></div>
             @if (options()?.canManageMasterClasses) { <button class="rounded-md border bg-white px-4 py-2 text-sm font-semibold" (click)="manage.set(!manage())">{{ l('Cấu hình Master Class', 'Configure Master Classes') }}</button> }
           </header>
           @if (error()) { <p role="alert" class="rounded-md bg-red-50 p-4 text-sm text-red-700">{{ error() }} <button class="underline" (click)="loadOptions()">{{ l('Tải lại', 'Reload') }}</button></p> }
@@ -107,9 +107,9 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                   }
                 </div>
                 @if (semesterView()) {
-                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('Điểm hiển thị theo thang 10, làm tròn đến một chữ số thập phân. HS2 và HS3 lấy trung bình cộng sau khi quy đổi từng bài theo điểm tối đa. Bỏ qua bài được miễn, chưa chấm hoặc thiếu thang điểm. ĐTB học kỳ lấy theo Học bạ. Để trống ô chọn môn để xem tất cả môn.', 'All marks use a 10-point scale with one decimal place. HS2 and HS3 average individually scaled marks, excluding excused, ungraded or unscalable work. Semester averages follow the transcript. Leave subjects empty for all subjects.') }}</p>
+                  <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('Điểm từng nhóm HS1, HS2 và HS3 bằng tổng điểm đạt được chia cho tổng điểm tối đa, quy về thang 10 và làm tròn một chữ số thập phân. Bỏ qua bài được miễn, chưa chấm hoặc không tính vào điểm tổng kết. ĐTB học kỳ lấy theo Học bạ.', 'Each HS1, HS2 and HS3 group uses total earned points divided by total possible points, scaled to 10 and rounded to one decimal. Excused, ungraded and excluded work is skipped. The semester average comes from the transcript.') }}</p>
                 } @else {
-                <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Tuần/tháng lọc theo hạn nộp bài, dùng hạn riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Week/month filters use the due date, including student overrides. Marks retain each assignment’s original scale.') }}</p>
+                <p class="mt-4 text-xs leading-5 text-[#817589]">{{ l('HS1: điểm quá trình. HS2: giữa kỳ. HS3: cuối kỳ. Học kỳ lấy theo nhóm điểm Canvas, sau đó theo hạn nộp. Tuần/tháng dùng hạn nộp riêng của học sinh nếu có. Điểm hiển thị theo thang gốc của từng bài tập.', 'HS1: coursework. HS2: midterm. HS3: final. Semester follows the Canvas group label, then the due date. Week/month filters use due dates including student overrides. Marks retain each assignment’s original scale.') }}</p>
                 }
                 <div class="mt-4 flex flex-wrap items-center gap-2">
                   <button type="submit" class="rounded-md bg-[#32124f] px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50" [disabled]="loading() || !options()">{{ semesterView() ? l('Xem bảng điểm', 'View summary') : l('Xem sổ điểm', 'View gradebook') }}</button>
@@ -134,6 +134,7 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                   <th>{{ l('Họ tên', 'Name') }}</th>
                   <th>{{ l('Khối', 'Grade') }}</th><th>{{ l('Lớp', 'Class') }}</th><th>{{ l('Môn học', 'Subject') }}</th>
                   <th>{{ l('Mã lớp Canvas', 'Canvas course code') }}</th>
+                  @for (column of result.courseworkColumns; track column) { <th>{{ column }}</th> }
                   <th>HS2 {{ l('(GHK)', '(Midterm)') }}</th><th>HS3 {{ l('(CHK)', '(Final)') }}</th>
                   <th>{{ l('ĐTB', 'Average') }} {{ applied?.term?.toUpperCase() }}</th>
                 </tr></thead>
@@ -142,9 +143,12 @@ interface Query { academicYear: string; term: string; courseId: number | null; m
                     <tr><td>{{ row.studentCode }}</td><td>{{ row.sisId || '—' }}</td><td class="whitespace-nowrap">{{ row.name }}</td>
                       <td>{{ row.grade ?? '—' }}</td><td>{{ row.homeroom ?? '—' }}</td><td>{{ row.subject }}</td>
                       <td>{{ row.canvasCourseCode || '—' }}</td>
+                      @for (column of result.courseworkColumns; track column) {
+                        <td>{{ row.coursework[column]?.toFixed(1) ?? '—' }}</td>
+                      }
                       <td>{{ row.hs2?.toFixed(1) ?? '—' }}</td><td>{{ row.hs3?.toFixed(1) ?? '—' }}</td>
                       <td class="bg-purple-50 font-semibold">{{ row.average?.toFixed(1) ?? '—' }}</td></tr>
-                  } @empty { <tr><td colspan="10" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
+                  } @empty { <tr><td [attr.colspan]="10 + result.courseworkColumns.length" class="text-center">{{ l('Không có dữ liệu phù hợp.', 'No matching data.') }}</td></tr> }
                 </tbody>
               </table></div>
             </div>
@@ -230,7 +234,7 @@ export class SubjectGradebooksComponent implements OnInit {
   readonly loading = signal(false); readonly exporting = signal(false); readonly savingMaster = signal(false); readonly error = signal(''); readonly manage = signal(false);
   readonly masterCourses = signal<number[]>([]);
   readonly allGrades = Array.from({length: 12}, (_, index) => String(index + 1));
-  readonly categories = ['all', 'HS1', 'HS1.1', 'HS1.2', 'HS1.3', 'HS1.4', 'HS2', 'HS3', 'GPA'];
+  readonly categories = ['all', 'HS1', 'HS1.1', 'HS1.2', 'HS1.3', 'HS1.4', 'HS1.5', 'HS2', 'HS3', 'GPA'];
   readonly statuses = ['all', 'submitted', 'missing', 'late', 'unsubmitted', 'excused'];
   readonly months = [9, 10, 11, 12, 1, 2, 3, 4, 5, 6, 7, 8];
   readonly years = computed(() => [...new Set([this.query.academicYear, ...(this.options()?.academicYears ?? [])])].sort().reverse());
@@ -362,18 +366,18 @@ export class SubjectGradebooksComponent implements OnInit {
       next: result => {
         if (generation !== this.generation) return;
         // Frontend and API deploy independently. Older reports return arrays of assignment marks.
-        if (!('summary' in result) && result.items.some(row =>
-          !('sisId' in row) || !('canvasCourseCode' in row) || Array.isArray(row.hs2) || Array.isArray(row.hs3))) {
+        if (!('summary' in result) && (!Array.isArray(result.courseworkColumns) || result.items.some(row =>
+          !('coursework' in row) || !('sisId' in row) || !('canvasCourseCode' in row) || Array.isArray(row.hs2) || Array.isArray(row.hs3)))) {
           this.semesterData.set(null);
           this.applied = null;
           this.loading.set(false);
           this.error.set(this.l(
-            'Máy chủ đang trả về bảng điểm phiên bản cũ, thiếu SIS_ID và mã lớp Canvas. Vui lòng liên hệ quản trị viên để cập nhật máy chủ.',
-            'The server returned an older grade report without SIS_ID and Canvas course codes. Please contact an administrator to update the API.'
+            'Máy chủ đang trả về bảng điểm phiên bản cũ, thiếu cột điểm quá trình. Vui lòng liên hệ quản trị viên để cập nhật máy chủ.',
+            'The server returned an older grade report without coursework columns. Please contact an administrator to update the API.'
           ));
           return;
         }
-        this.applied = query;
+        this.applied = 'summary' in result ? {...query, snapshotId: result.snapshotId} : query;
         if ('summary' in result) this.data.set(result);
         else this.semesterData.set(result);
         this.loading.set(false);
@@ -384,10 +388,10 @@ export class SubjectGradebooksComponent implements OnInit {
         this.semesterData.set(null);
         this.applied = null;
         this.loading.set(false);
-        if (semester && failure.status === 503) {
-          this.error.set(this.l('Bảng điểm học kỳ đang được chuẩn bị. Vui lòng thử lại sau khi đồng bộ xong.',
-            'Semester grades are being prepared. Please retry after the sync completes.'));
-        } else if (semester && failure.status === 409) {
+        if (failure.status === 503) {
+          this.error.set(this.l('Sổ điểm đang được chuẩn bị. Vui lòng thử lại sau khi đồng bộ xong.',
+            'Gradebooks are being prepared. Please retry after the sync completes.'));
+        } else if (failure.status === 409) {
           this.error.set(this.snapshotChanged());
         } else {
           this.error.set(this.l('Không tải được sổ điểm. Vui lòng thử lại.', 'Unable to load the gradebook. Please retry.'));
@@ -397,8 +401,8 @@ export class SubjectGradebooksComponent implements OnInit {
   }
 
   private snapshotChanged(): string {
-    return this.l('Dữ liệu đã được cập nhật. Nhấn Xem bảng điểm để tải lại trước khi xuất Excel.',
-      'Grades have been updated. View the summary again before exporting.');
+    return this.l('Dữ liệu đã được cập nhật. Vui lòng chạy lại báo cáo trước khi tiếp tục.',
+      'Grades changed. Run the report again before continuing.');
   }
 
   private semesterFilters(query: Query, reuseSnapshot = true) {
@@ -448,7 +452,7 @@ export class SubjectGradebooksComponent implements OnInit {
         filters: [[this.l('Môn học', 'Subject'), this.subjectNames(query)], ['Master Class', this.options()?.masterClasses.find(item => item.id === query.masterClassId)?.name ?? '—'], [headings[2], this.options()?.courses.find(item => item.id === query.courseId)?.name ?? this.l('Tất cả', 'All')], [this.l('Khối', 'Grade'), query.grade || this.l('Tất cả', 'All')], [this.l('Lớp', 'Class'), query.homeroom || this.l('Tất cả', 'All')], [headings[4], query.assessmentCategory], [this.l('Bài tập', 'Assignment'), this.assignments().find(item => item.id === query.assignmentId)?.name ?? (query.assignmentId ? String(query.assignmentId) : query.assignmentSearch || this.l('Tất cả', 'All'))], [headings[6], this.statusLabel(query.status)], [this.l('Tháng / tuần', 'Month / week'), [query.month ? this.monthForYear(query.month, query.academicYear) : '', query.weekStart ?? ''].filter(Boolean).join(' · ') || this.l('Tất cả', 'All')]],
         columns: [{header: headings[0], value: row => row.name}, {header: this.l('Mã HS', 'Student code'), value: row => row.studentCode}, {header: headings[1], value: row => [row.grade, row.homeroom].filter(Boolean).join(' / ')}, {header: headings[2], value: row => row.courseName}, {header: headings[3], value: row => row.assignment}, {header: headings[4], value: row => row.assignmentGroup}, {header: headings[5], value: row => row.score, format: 'decimal'}, {header: this.l('Điểm tối đa', 'Possible points'), value: row => row.pointsPossible, format: 'decimal'}, {header: this.l('Điểm chữ', 'Letter mark'), value: row => row.letter}, {header: headings[6], value: row => this.rowStatus(row)}, {header: headings[7], value: row => this.date(row.dueAt)}, {header: headings[8], value: row => this.date(row.submittedAt)}], rows});
     } catch (failure) {
-      if (semester && failure instanceof HttpErrorResponse && failure.status === 409) {
+      if (failure instanceof HttpErrorResponse && failure.status === 409) {
         this.error.set(this.snapshotChanged());
         return;
       }

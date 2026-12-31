@@ -122,7 +122,7 @@ Purpose: perform the normal daily synchronization.
 Incremental submission responses are partial, so an incremental run never deletes an older
 submission merely because it was absent from that partial response.
 
-The daily sync also re-reads published HS2 and HS3 assignments for the current roster using
+The daily sync also re-reads published HS1, HS2, HS3 and GPA assignments for the current roster using
 `assignment_ids[]` without a date cutoff. This recovers older marks when a student becomes
 eligible after grading. The import merges duplicates by submission ID. A full sync already
 reads all assignments and skips the additional requests.
@@ -386,8 +386,8 @@ final record counts but should never include either secret.
 
 ### Semester gradebook publication
 
-The same report transaction publishes `CanvasSemesterGrades` and the version 8 build marker.
-The first refresh upgrades a compatible version 7 warehouse without rebuilding its dashboard
+The same report transaction publishes `CanvasSemesterGrades` and the version 9 build marker.
+The first refresh upgrades a compatible version 7 or 8 warehouse without rebuilding its dashboard
 history. Backend deployment runs the report-only refresh after migrations. A fresh warehouse
 needs a completed Canvas import first. Before the first snapshot the summary returns HTTP 503.
 For a missed refresh, run **Sync Canvas data → reports-only** without importing Canvas again.
@@ -395,13 +395,24 @@ For a missed refresh, run **Sync Canvas data → reports-only** without importin
 Subsequent imports replace changed courses, including removals. A change in reporting dates or
 an import without change tracking triggers a full refresh. Unchanged imports advance the sync
 cursor without rewriting marks. If publication fails, the previous snapshot and pending changes
-survive together. The assignment detail view continues to read the underlying submissions.
+survive together. The same transaction publishes indexed assignment rows and status counts by
+student, course, year and term. Filtered counts use the assignment snapshot. The page and
+Excel request the same build ID and reject a stale export. Filter options use a scoped
+three-minute cache keyed by build ID.
 
-Both the semester table and Excel merge the same course contributions after applying school,
-teacher, student, and subject filters. HS2 and HS3 store unrounded totals on the ten-point scale
-and valid assessment counts. The semester mean retains transcript weights and cohort evidence.
-A new snapshot, roster change, or change of scope during paging or export requires refreshing
-the report (HTTP 409). The UI shows the publication time of the selected snapshot.
+Semester and Excel include HS1.1–HS1.5, unnumbered HS1 when present, HS2, HS3 and the
+transcript average. A semester label such as HK1-HS1.3 takes precedence over the individual
+due date. Week and month still require a due date. Published, linked submissions remain
+visible in detail even when excluded from the final grade. Group scores use earned points
+divided by possible points for graded, non-excused work included in grades. A zero score
+counts and a missing score stays blank. Canvas drop rules are not imported. The transcript
+average retains its course weighting and overrides.
+
+Deployment builds both reports from the last successful warehouse import. To recover
+historical grades missing in the warehouse run the Canvas import for the relevant courses.
+A reports-only refresh cannot obtain missing submissions. For the ICT example, compare
+HK1-HS1.1 through HS1.3, HS2 and HS3 against 100%, 75%, 89.47%, 90%, 90% respectively.
+Check the semester average against the transcript separately.
 
 ### GitHub production environment
 

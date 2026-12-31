@@ -182,7 +182,7 @@ internal sealed partial class CanvasApiClient
             submissions.AddRange(await gradedTask);
 
             // Grades can predate a student's first eligible enrollment, or be posted long
-            // after grading. Re-read midterms and finals for this roster without a time cutoff.
+            // after grading. Re-read all assessment groups for this roster without a time cutoff.
             foreach (var filter in assessmentFilters)
                 submissions.AddRange(await GetAll<CanvasSubmissionDto>(path + filter, cancellationToken));
         }

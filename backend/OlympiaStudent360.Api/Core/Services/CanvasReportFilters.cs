@@ -16,7 +16,7 @@ public sealed record CanvasReportCohortOption(string Grade, string Homeroom);
 /// </summary>
 public static class CanvasReportFilters
 {
-    public static readonly string[] AssessmentCategories = ["all", "HS1", "HS1.1", "HS1.2", "HS1.3", "HS1.4", "HS2", "HS3", "GPA"];
+    public static readonly string[] AssessmentCategories = ["all", "HS1", "HS1.1", "HS1.2", "HS1.3", "HS1.4", "HS1.5", "HS2", "HS3", "GPA"];
     private static readonly Regex CoefficientGroupPattern = new(
         @"(?<![a-z0-9])(?:hs|he[\s._-]*so)[\s._-]*([123])(?=$|[.,\s/_-])",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -41,6 +41,7 @@ public static class CanvasReportFilters
             "HS1.2" => "HS1.2",
             "HS1.3" => "HS1.3",
             "HS1.4" => "HS1.4",
+            "HS1.5" => "HS1.5",
             "HS2" => "HS2",
             "HS3" => "HS3",
             "GPA" => "GPA",

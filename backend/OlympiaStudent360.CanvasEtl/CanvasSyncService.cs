@@ -269,7 +269,7 @@ internal sealed partial class CanvasSyncService
         var assignments = await assignmentsTask;
         var groups = await groupsTask;
         var assessmentGroups = groups
-            .Where(group => CanvasReportFilters.CategoryForGroup(group.Name) is "HS2" or "HS3")
+            .Where(group => CanvasReportFilters.CategoryForGroup(group.Name) is "HS1" or "HS2" or "HS3" or "GPA")
             .Select(group => group.Id).ToHashSet();
         var assessmentIds = assignments.Where(a => a.Published && a.AssignmentGroupId.HasValue &&
                 assessmentGroups.Contains(a.AssignmentGroupId.Value))
@@ -597,6 +597,7 @@ internal sealed partial class CanvasSyncService
                     existingSubmissions.Add(item.CanvasSubmissionId, item);
         }
         var currentSubmissionIds = new HashSet<long>();
+        var unmatchedGrades = 0;
         foreach (var source in sourceSubmissions.Where(item =>
                      item.Id.HasValue && assignments.ContainsKey(item.AssignmentId)))
         {
@@ -612,6 +613,7 @@ internal sealed partial class CanvasSyncService
                 unmatchedStudentIds);
             if (student is null)
             {
+                if (source.Score.HasValue) unmatchedGrades++;
                 continue;
             }
             currentSubmissionIds.Add(canvasSubmissionId);
@@ -648,6 +650,13 @@ internal sealed partial class CanvasSyncService
             submission.PointsDeducted = source.PointsDeducted;
             submission.LatePolicyStatus = source.LatePolicyStatus;
         }
+
+        // Distinguish source gaps from identity/assignment mapping gaps without logging student data.
+        var invalidGrades = sourceSubmissions.Count(item => item.Score.HasValue &&
+            (!item.Id.HasValue || !assignments.ContainsKey(item.AssignmentId)));
+        if (unmatchedGrades > 0 || invalidGrades > 0)
+            Console.WriteLine($"Canvas course {sourceCourse.Id}: {unmatchedGrades} scored records without a student link, " +
+                $"{invalidGrades} without a submission ID or matching assignment.");
 
         // These course-scoped endpoints are authoritative. Removing absent children prevents stale
         // grades and assignments from continuing to influence dashboard results.
@@ -735,7 +744,8 @@ internal sealed partial class CanvasSyncService
             or nameof(CanvasCourse.CanvasGradeLevel),
         CanvasAssignment => property is nameof(CanvasAssignment.CanvasCourseId) or nameof(CanvasAssignment.PointsPossible)
             or nameof(CanvasAssignment.DueAt) or nameof(CanvasAssignment.AssignmentGroupName)
-            or nameof(CanvasAssignment.Published) or nameof(CanvasAssignment.OmitFromFinalGrade),
+            or nameof(CanvasAssignment.Published) or nameof(CanvasAssignment.OmitFromFinalGrade)
+            or nameof(CanvasAssignment.Name),
         CanvasEnrollment => property is nameof(CanvasEnrollment.CanvasCourseId),
         CanvasCourseScore => property is nameof(CanvasCourseScore.StudentProfileId) or nameof(CanvasCourseScore.CanvasEnrollmentId)
             or nameof(CanvasCourseScore.GradingPeriodTitle) or nameof(CanvasCourseScore.GradingPeriodEndDate)
@@ -746,7 +756,7 @@ internal sealed partial class CanvasSyncService
         CanvasSubmission => property is nameof(CanvasSubmission.StudentProfileId) or nameof(CanvasSubmission.CanvasCourseId)
             or nameof(CanvasSubmission.CanvasAssignmentId) or nameof(CanvasSubmission.Score) or nameof(CanvasSubmission.WorkflowState)
             or nameof(CanvasSubmission.SubmittedAt) or nameof(CanvasSubmission.GradedAt) or nameof(CanvasSubmission.CachedDueDate)
-            or nameof(CanvasSubmission.Late) or nameof(CanvasSubmission.Missing) or nameof(CanvasSubmission.Excused),
+            or nameof(CanvasSubmission.Late) or nameof(CanvasSubmission.Missing) or nameof(CanvasSubmission.Excused) or nameof(CanvasSubmission.Grade),
         _ => false
     };
 

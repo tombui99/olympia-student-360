@@ -823,6 +823,9 @@ namespace OlympiaStudent360.Api.Migrations
 
                     b.HasIndex("StudentProfileId");
 
+                    b.HasIndex("CanvasCourseId", "StudentProfileId")
+                        .HasDatabaseName("IX_CanvasEnrollments_GradebookOptions");
+
                     b.ToTable("CanvasEnrollments");
                 });
 
@@ -927,6 +930,128 @@ namespace OlympiaStudent360.Api.Migrations
                     b.ToTable("CanvasReportCourseChanges");
                 });
 
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.CanvasGradebookDetail", b =>
+                {
+                    b.Property<string>("AcademicYear")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("varchar(9)");
+
+                    b.Property<string>("Term")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<int>("StudentProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CanvasCourseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SubmissionKey")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CanvasSubmissionId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("CanvasAssignmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("DueAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<DateTime?>("SubmittedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<double?>("Score")
+                        .HasColumnType("double");
+
+                    b.Property<double?>("PointsPossible")
+                        .HasColumnType("double");
+
+                    b.Property<string>("Grade")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("WorkflowState")
+                        .HasMaxLength(50)
+                        .HasColumnType("varchar(50)");
+
+                    b.Property<string>("Category")
+                        .HasMaxLength(12)
+                        .HasColumnType("varchar(12)");
+
+                    b.Property<bool>("Submitted")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("Late")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("Missing")
+                        .HasColumnType("tinyint(1)");
+
+                    b.Property<bool>("Excused")
+                        .HasColumnType("tinyint(1)");
+
+                    b.HasKey("SubmissionKey");
+
+                    b.HasIndex("AcademicYear", "Term", "StudentProfileId", "CanvasCourseId")
+                        .HasDatabaseName("IX_CanvasGradebookDetails_1");
+
+                    b.HasIndex("CanvasCourseId", "AcademicYear", "Term")
+                        .HasDatabaseName("IX_CanvasGradebookDetails_2");
+
+                    b.HasIndex("CanvasAssignmentId")
+                        .HasDatabaseName("IX_CanvasGradebookDetails_3");
+
+                    b.HasIndex("AcademicYear", "DueAt")
+                        .HasDatabaseName("IX_CanvasGradebookDetails_4");
+
+                    b.ToTable("CanvasGradebookDetails");
+                });
+
+            modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.CanvasGradebookTotal", b =>
+                {
+                    b.Property<string>("AcademicYear")
+                        .HasMaxLength(9)
+                        .HasColumnType("varchar(9)");
+
+                    b.Property<string>("Term")
+                        .HasMaxLength(3)
+                        .HasColumnType("varchar(3)");
+
+                    b.Property<int>("StudentProfileId")
+                        .HasColumnType("int");
+
+                    b.Property<long>("CanvasCourseId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Submitted")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Late")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Missing")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Excused")
+                        .HasColumnType("int");
+
+                    b.HasKey("AcademicYear", "Term", "StudentProfileId", "CanvasCourseId");
+
+                    b.HasIndex("CanvasCourseId", "AcademicYear", "Term")
+                        .HasDatabaseName("IX_CanvasGradebookTotals_1");
+
+                    b.HasIndex("AcademicYear", "StudentProfileId")
+                        .HasDatabaseName("IX_CanvasGradebookTotals_2");
+
+                    b.ToTable("CanvasGradebookTotals");
+                });
+
             modelBuilder.Entity("OlympiaStudent360.Api.Core.Entities.CanvasSemesterGrade", b =>
                 {
                     b.Property<string>("AcademicYear")
@@ -948,6 +1073,9 @@ namespace OlympiaStudent360.Api.Migrations
 
                     b.Property<bool>("HasCourseMark")
                         .HasColumnType("tinyint(1)");
+
+                    b.Property<string>("AssessmentPoints")
+                        .HasColumnType("text");
 
                     b.Property<int>("Hs2Count")
                         .HasColumnType("int");

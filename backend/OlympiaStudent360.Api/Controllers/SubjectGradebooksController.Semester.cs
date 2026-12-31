@@ -94,13 +94,14 @@ public sealed partial class SubjectGradebooksController
             cache?.Set(cacheKey, ordered, AppMemoryCache.Entry(TimeSpan.FromMinutes(3),
                 size: Math.Max(1, (ordered.Count + 999) / 1000)));
         }
+        var columns = SemesterWorkbook.CourseworkColumns(ordered);
         if (export)
             return File(SemesterWorkbook.Create(ordered, semester),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 $"Bang-diem-{request.AcademicYear}-HK{semester}.xlsx");
 
         var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(ordered.Count / (double)request.PageSize)));
-        return Ok(new { Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
+        return Ok(new { CourseworkColumns = columns, Items = ordered.Skip((page - 1) * request.PageSize).Take(request.PageSize),
             TotalCount = ordered.Count, Page = page, request.PageSize, SnapshotId = snapshot.Id, snapshot.CompletedAtUtc,
             ReportVersion = version });
 
@@ -146,6 +147,7 @@ public sealed partial class SubjectGradebooksController
                     .Select(f => (f.TranscriptCount > 0 ? (double?)(f.TranscriptSum / f.TranscriptCount) : null, f.TranscriptCount)));
                 rows.Add(new SemesterGradeRow(student.Id, student.Code, SchoolUsername(student.Email, student.SISUserId),
                     student.FullName, student.Grade, student.Homeroom, labels[key.Subject], string.Join(", ", courseCodes),
+                    Coursework(visible),
                     Mean(visible.Sum(f => f.Hs2Sum), visible.Sum(f => f.Hs2Count)),
                     Mean(visible.Sum(f => f.Hs3Sum), visible.Sum(f => f.Hs3Count)),
                     average.HasValue ? RoundMark((decimal)average.Value / 10m) : null));
@@ -155,10 +157,22 @@ public sealed partial class SubjectGradebooksController
         }
     }
 
-    internal static double? AssessmentMean(IEnumerable<(double? Score, double? Possible)> marks)
+    private static Dictionary<string, double?> Coursework(IEnumerable<CanvasSemesterGrade> visible)
     {
-        var valid = marks.Select(m => CanvasSemesterGradeBuilder.Normalize(m.Score, m.Possible)).OfType<decimal>().ToList();
-        return Mean(valid.Sum(), valid.Count);
+        var totals = new Dictionary<string, CanvasSemesterGradeBuilder.GroupPoints>();
+        foreach (var row in visible)
+        {
+            if (row.AssessmentPoints == null) continue;
+            var points = JsonSerializer.Deserialize<Dictionary<string, CanvasSemesterGradeBuilder.GroupPoints>>(row.AssessmentPoints)!;
+            foreach (var (name, contribution) in points)
+            {
+                if (!name.StartsWith("HS1", StringComparison.Ordinal)) continue;
+                if (!totals.TryGetValue(name, out var group)) totals[name] = group = new();
+                group.Earned += contribution.Earned;
+                group.Possible += contribution.Possible;
+            }
+        }
+        return totals.ToDictionary(pair => pair.Key, pair => pair.Value.Mark());
     }
 
     private static double? Mean(decimal total, int count) => count == 0 ? null : RoundMark(total / count);

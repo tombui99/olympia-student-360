@@ -750,6 +750,41 @@ public class CanvasLeadershipReportAggregate : BaseEntity
     public double PossiblePoints { get; set; }
 }
 
+public sealed class CanvasGradebookDetail
+{
+    public required string AcademicYear { get; set; }
+    public required string Term { get; set; }
+    public int StudentProfileId { get; set; }
+    public long CanvasCourseId { get; set; }
+    public int SubmissionKey { get; set; }
+    public long CanvasSubmissionId { get; set; }
+    public long CanvasAssignmentId { get; set; }
+    public DateTime? DueAt { get; set; }
+    public DateTime? SubmittedAt { get; set; }
+    public double? Score { get; set; }
+    public double? PointsPossible { get; set; }
+    public string? Grade { get; set; }
+    public string? WorkflowState { get; set; }
+    public string? Category { get; set; }
+    public bool Submitted { get; set; }
+    public bool Late { get; set; }
+    public bool Missing { get; set; }
+    public bool Excused { get; set; }
+}
+
+public sealed class CanvasGradebookTotal
+{
+    public required string AcademicYear { get; set; }
+    public required string Term { get; set; }
+    public int StudentProfileId { get; set; }
+    public long CanvasCourseId { get; set; }
+    public int Total { get; set; }
+    public int Submitted { get; set; }
+    public int Late { get; set; }
+    public int Missing { get; set; }
+    public int Excused { get; set; }
+}
+
 /// <summary>Course-level contributions merged only within the viewer's scope.</summary>
 public sealed class CanvasSemesterGrade
 {
@@ -759,6 +794,7 @@ public sealed class CanvasSemesterGrade
     public long CanvasCourseId { get; set; }
     public bool HasAssessment { get; set; }
     public bool HasCourseMark { get; set; }
+    public string? AssessmentPoints { get; set; }
     public int Hs2Count { get; set; }
     public decimal Hs2Sum { get; set; }
     public int Hs3Count { get; set; }

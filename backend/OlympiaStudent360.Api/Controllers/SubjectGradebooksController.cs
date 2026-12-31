@@ -20,7 +20,8 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
     {
         if (!access.Current.CanAccessAcademic) return Forbid();
         var viewer = access.Current;
-        var key = $"gradebook-options:{viewer.UserId}:{viewer.CacheKey}";
+        var build = await db.CanvasDashboardAggregateBuilds.MaxAsync(b => (int?)b.Id, ct);
+        var key = $"gradebook-options:{build}:{viewer.UserId}:{viewer.CacheKey}";
         if (cache != null && cache.TryGetValue<object>(key, out var cached)) return Ok(cached);
 
         var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
@@ -31,10 +32,11 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
         var courses = await db.CanvasCourses.AsNoTracking().Where(c => visibleIds.Contains(c.CanvasCourseId))
             .OrderBy(c => c.Name).Select(c => new { Id = c.CanvasCourseId, c.Name,
                 Grade = c.CanvasGradeLevel, c.EnrollmentTermName, c.CanvasAccountId }).ToListAsync(ct);
+        var courseIds = courses.Select(c => c.Id).ToHashSet();
         var masters = await db.MasterClasses.AsNoTracking()
             .Select(master => new { master.Id, master.Name, Grade = master.GradeLevel,
-                CourseIds = master.Courses.Where(c => visibleIds.Contains(c.CanvasCourseId))
-                    .Select(c => c.CanvasCourseId).ToList() }).ToListAsync(ct);
+                CourseIds = master.Courses.Select(c => c.CanvasCourseId).ToList() }).ToListAsync(ct);
+        foreach (var master in masters) master.CourseIds.RemoveAll(id => !courseIds.Contains(id));
         var result = new
         {
             Courses = courses,
@@ -47,7 +49,7 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
                 .Select(label => DashboardPeriodNormalizer.AcademicYear(label)).Where(DashboardPeriodNormalizer.IsAcademicYear)
                 .Distinct().OrderDescending().ToList(), CanManageMasterClasses = CanManageMasters
         };
-        cache?.Set(key, result, AppMemoryCache.Entry(TimeSpan.FromSeconds(30), size: 2));
+        cache?.Set(key, result, AppMemoryCache.Entry(TimeSpan.FromMinutes(3), size: 2));
         return Ok(result);
     }
 
@@ -59,8 +61,8 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
         if (subjectIds is { Length: > 1000 }) return BadRequest();
         var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
         var query = db.CanvasAssignments.AsNoTracking().Where(assignment => assignment.Published &&
-            db.CanvasEnrollments.Any(enrollment => enrollment.CanvasCourseId == assignment.CanvasCourseId &&
-                enrollment.StudentProfileId != null && students.Any(student => student.Id == enrollment.StudentProfileId)));
+            db.CanvasGradebookDetails.Any(f => f.CanvasAssignmentId == assignment.CanvasAssignmentId &&
+                students.Any(student => student.Id == f.StudentProfileId)));
         if (courseId != null) query = query.Where(assignment => assignment.CanvasCourseId == courseId);
         if (masterClassId != null) query = query.Where(assignment => db.MasterClassCourses.Any(course =>
             course.MasterClassId == masterClassId && course.CanvasCourseId == assignment.CanvasCourseId));
@@ -95,79 +97,97 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
             return BadRequest(new { Message = error ?? "Choose a subject or gradebook and valid report filters." });
         if (request.MasterClassId != null && !await db.MasterClasses.AnyAsync(master =>
             master.Id == request.MasterClassId && master.Courses.Any(), ct)) return NotFound();
-        var query = access.ApplyStudentScope(db.CanvasSubmissions.AsNoTracking(), row => row.Student)
-            .Where(row => row.StudentProfileId != null && row.Assignment != null && row.Assignment.Published);
-        if (request.CourseId != null) query = query.Where(row => row.CanvasCourseId == request.CourseId);
-        if (request.MasterClassId != null) query = query.Where(row => db.MasterClassCourses.Any(course =>
-            course.MasterClassId == request.MasterClassId && course.CanvasCourseId == row.CanvasCourseId));
+        var snapshot = await db.CanvasDashboardAggregateBuilds.AsNoTracking()
+            .Where(b => b.SchemaVersion >= CanvasDashboardAggregateService.ReportSchemaVersion)
+            .Select(b => (int?)b.Id).MaxAsync(ct);
+        if (snapshot == null) return StatusCode(503, new { Message = "Gradebook publication pending." });
+        if (request.SnapshotId.HasValue && request.SnapshotId != snapshot) return Conflict();
+
+        var students = access.ApplyStudentScope(db.StudentProfiles.AsNoTracking());
+        var courses = db.CanvasCourses.AsNoTracking();
+        if (request.CourseId != null) courses = courses.Where(c => c.CanvasCourseId == request.CourseId);
+        if (request.MasterClassId != null) courses = courses.Where(c => db.MasterClassCourses.Any(link =>
+            link.MasterClassId == request.MasterClassId && link.CanvasCourseId == c.CanvasCourseId));
         if (request.SelectedSubjects.Length > 0)
         {
             var ids = await CanvasReportFilters.AccountAndDescendantIds(db, request.SelectedSubjects, ct);
-            query = query.Where(row => row.Assignment!.Course!.CanvasAccountId != null)
-                .WhereMatchesAnyValue(row => row.Assignment!.Course!.CanvasAccountId!.Value, ids);
+            courses = courses.Where(c => c.CanvasAccountId != null).WhereMatchesAnyValue(c => c.CanvasAccountId!.Value, ids);
         }
-        if (request.Grade is { Length: > 0 }) query = query.Where(row =>
-            (row.Student!.GradeLevel ?? row.Student.CanvasGradeLevel ?? row.Assignment!.Course!.CanvasGradeLevel) == request.Grade);
-        if (request.Homeroom is { Length: > 0 }) query = query.Where(row => row.Student!.Homeroom == request.Homeroom);
-        if (request.AssignmentId != null) query = query.Where(row => row.CanvasAssignmentId == request.AssignmentId);
+        if (!string.IsNullOrEmpty(request.Homeroom)) students = students.Where(s => s.Homeroom == request.Homeroom);
+        var roster = students.Select(student => new { student.Id, Grade = student.GradeLevel ?? student.CanvasGradeLevel });
+        var year = DashboardPeriodNormalizer.AcademicYear(request.AcademicYear);
+        var query = db.CanvasGradebookDetails.AsNoTracking().Where(r => r.AcademicYear == year &&
+            courses.Any(c => c.CanvasCourseId == r.CanvasCourseId) && roster.Any(s => s.Id == r.StudentProfileId));
+        var totals = db.CanvasGradebookTotals.AsNoTracking().Where(r => r.AcademicYear == year &&
+            courses.Any(c => c.CanvasCourseId == r.CanvasCourseId) && roster.Any(s => s.Id == r.StudentProfileId));
+        if (request.Term != "all")
+        {
+            query = query.Where(r => r.Term == request.Term);
+            totals = totals.Where(r => r.Term == request.Term);
+        }
+        if (!string.IsNullOrEmpty(request.Grade))
+        {
+            query = query.Where(r => roster.Any(s => s.Id == r.StudentProfileId &&
+                (s.Grade ?? courses.Where(c => c.CanvasCourseId == r.CanvasCourseId).Select(c => c.CanvasGradeLevel).FirstOrDefault()) == request.Grade));
+            totals = totals.Where(r => roster.Any(s => s.Id == r.StudentProfileId &&
+                (s.Grade ?? courses.Where(c => c.CanvasCourseId == r.CanvasCourseId).Select(c => c.CanvasGradeLevel).FirstOrDefault()) == request.Grade));
+        }
+        if (request.AssignmentId != null) query = query.Where(r => r.CanvasAssignmentId == request.AssignmentId);
         else if (!string.IsNullOrWhiteSpace(request.AssignmentSearch))
         {
             var search = request.AssignmentSearch.Trim();
-            query = query.Where(row => row.Assignment!.Name != null && row.Assignment.Name.Contains(search));
+            query = query.Where(r => db.CanvasAssignments.Any(a => a.CanvasAssignmentId == r.CanvasAssignmentId &&
+                a.Name != null && a.Name.Contains(search)));
         }
-        if (category != "all")
-        {
-            var names = await query.Select(row => row.Assignment!.AssignmentGroupName).Distinct().ToListAsync(ct);
-            query = query.WhereMatchesAny(row => row.Assignment!.AssignmentGroupName,
-                names.Where(name => CanvasReportFilters.MatchesCategory(name, category)).OfType<string>().ToList());
-        }
-        var period = await new CanvasReportingPeriodService(db).ResolveAsync(request.AcademicYear, request.Term);
-        var aliases = (await db.CanvasCourses.Select(course => course.EnrollmentTermName).Distinct().ToListAsync(ct))
-            .OfType<string>().Where(label => DashboardPeriodNormalizer.AcademicYear(label) == request.AcademicYear).ToList();
-        var (yearStart, yearEnd) = DashboardPeriodNormalizer.AcademicYearRange(request.AcademicYear);
-        query = query.WhereMatchesAny(row => row.Assignment!.Course!.EnrollmentTermName, aliases,
-            row => (row.CachedDueDate ?? row.Assignment!.DueAt) >= yearStart &&
-                (row.CachedDueDate ?? row.Assignment!.DueAt) < yearEnd);
-        query = query.Where(row => (row.CachedDueDate ?? row.Assignment!.DueAt) == null ||
-            (row.CachedDueDate ?? row.Assignment!.DueAt) >= yearStart &&
-            (row.CachedDueDate ?? row.Assignment!.DueAt) < yearEnd);
-        // A work item's due date (including Canvas's student override) owns its reporting period.
-        // Undated work stays available only without a week/month/semester selection.
+        if (category == "HS1") query = query.Where(r => r.Category != null && r.Category.StartsWith("HS1"));
+        else if (category != "all") query = query.Where(r => r.Category == category);
         var range = ReportDateFilter.Range(request.AcademicYear, request.Month, request.WeekStart);
-        if (range != null || request.Term != "all")
-        {
-            var start = range?.Start > period.Start ? range.Start : period.Start;
-            var end = range?.End < period.End ? range.End : period.End;
-            query = query.Where(row => (row.CachedDueDate ?? row.Assignment!.DueAt) >= start &&
-                (row.CachedDueDate ?? row.Assignment!.DueAt) < end);
-        }
+        if (range != null) query = query.Where(r => r.DueAt >= range.Start && r.DueAt < range.End);
         query = request.Status switch
         {
-            "excused" => query.Where(row => row.Excused == true),
-            "missing" => query.Where(row => row.Excused != true && row.Missing),
-            "late" => query.Where(row => row.Excused != true && row.Late),
-            "submitted" => query.Where(row => row.Excused != true && (row.SubmittedAt != null ||
-                row.WorkflowState == "submitted" || row.WorkflowState == "graded" || row.WorkflowState == "pending_review")),
-            "unsubmitted" => query.Where(row => row.Excused != true && !row.Missing && row.SubmittedAt == null &&
-                row.WorkflowState != "submitted" && row.WorkflowState != "graded" && row.WorkflowState != "pending_review"),
+            "excused" => query.Where(r => r.Excused),
+            "missing" => query.Where(r => !r.Excused && r.Missing),
+            "late" => query.Where(r => !r.Excused && r.Late),
+            "submitted" => query.Where(r => !r.Excused && r.Submitted),
+            "unsubmitted" => query.Where(r => !r.Excused && !r.Missing && !r.Submitted),
             _ => query
         };
-        var summary = await query.GroupBy(_ => 1).Select(group => new SubjectGradebookSummary(group.Count(),
-            group.Count(row => row.Excused != true && (row.SubmittedAt != null || row.WorkflowState == "submitted" || row.WorkflowState == "graded" || row.WorkflowState == "pending_review")),
-            group.Count(row => row.Excused != true && row.Missing), group.Count(row => row.Excused != true && row.Late),
-            group.Count(row => row.Excused == true))).SingleOrDefaultAsync(ct) ?? new(0, 0, 0, 0, 0);
+
+        // Course totals cover roster, class, subject and semester selections. Only narrower
+        // assignment filters need to count individual published facts.
+        var useTotals = range == null && request.Status == "all" && category == "all" &&
+            request.AssignmentId == null && string.IsNullOrWhiteSpace(request.AssignmentSearch);
+        var summary = useTotals
+            ? await totals.GroupBy(_ => 1).Select(g => new SubjectGradebookSummary(g.Sum(r => r.Total),
+                g.Sum(r => r.Submitted), g.Sum(r => r.Missing), g.Sum(r => r.Late), g.Sum(r => r.Excused)))
+                .SingleOrDefaultAsync(ct)
+            : await query.GroupBy(_ => 1).Select(g => new SubjectGradebookSummary(g.Count(),
+                g.Count(r => !r.Excused && r.Submitted), g.Count(r => !r.Excused && r.Missing),
+                g.Count(r => !r.Excused && r.Late), g.Count(r => r.Excused))).SingleOrDefaultAsync(ct);
+        summary ??= new(0, 0, 0, 0, 0);
         var total = summary.Total;
         var page = Math.Min(request.Page, Math.Max(1, (int)Math.Ceiling(total / (double)request.PageSize)));
-        var rows = await query.OrderBy(row => row.Student!.Homeroom).ThenBy(row => row.Student!.FullName)
-            .ThenBy(row => row.CanvasCourseId).ThenBy(row => row.CanvasAssignmentId).ThenBy(row => row.Id)
-            .Skip((page - 1) * request.PageSize).Take(request.PageSize).Select(row => new SubjectGradebookRow(
-                row.CanvasSubmissionId.ToString(), row.StudentProfileId!.Value, row.Student!.SISStudentCode ?? row.Student.SISUserId,
-                row.Student.FullName, row.Student.GradeLevel ?? row.Student.CanvasGradeLevel, row.Student.Homeroom,
-                row.CanvasCourseId.ToString(), row.Assignment!.Course!.Name ?? "", row.CanvasAssignmentId.ToString(),
-                row.Assignment.Name ?? "", row.Assignment.AssignmentGroupName, row.CachedDueDate ?? row.Assignment.DueAt,
-                row.SubmittedAt, row.Excused != true && row.WorkflowState == "graded" ? row.Score : null,
-                row.Assignment.PointsPossible, row.Grade, row.WorkflowState, row.Missing, row.Late, row.Excused == true)).ToListAsync(ct);
-        return Ok(new SubjectGradebookPage(rows, summary, total, page, request.PageSize));
+        // Page keys first to avoid sorting every wide student profile and gradebook row.
+        var slice = (from student in students
+                     join r in query on student.Id equals r.StudentProfileId
+                     orderby student.Homeroom, student.FullName, student.Id, r.CanvasCourseId, r.CanvasAssignmentId, r.SubmissionKey
+                     select r.SubmissionKey).Skip((page - 1) * request.PageSize).Take(request.PageSize);
+        var rows = await (from key in slice
+            join detail in db.CanvasGradebookDetails on key equals detail.SubmissionKey
+            join profile in students on detail.StudentProfileId equals profile.Id
+            join a in db.CanvasAssignments on detail.CanvasAssignmentId equals a.CanvasAssignmentId
+            join c in courses on detail.CanvasCourseId equals c.CanvasCourseId
+            orderby profile.Homeroom, profile.FullName, profile.Id, detail.CanvasCourseId,
+                detail.CanvasAssignmentId, detail.SubmissionKey
+            select new SubjectGradebookRow(detail.CanvasSubmissionId.ToString(), profile.Id,
+                profile.SISStudentCode ?? profile.SISUserId, profile.FullName,
+                profile.GradeLevel ?? profile.CanvasGradeLevel, profile.Homeroom,
+                detail.CanvasCourseId.ToString(), c.Name ?? "", detail.CanvasAssignmentId.ToString(),
+                a.Name ?? "", a.AssignmentGroupName, detail.DueAt, detail.SubmittedAt, detail.Score,
+                detail.PointsPossible, detail.Grade, detail.WorkflowState, detail.Missing, detail.Late, detail.Excused))
+            .ToListAsync(ct);
+        if (!await db.CanvasDashboardAggregateBuilds.AnyAsync(b => b.Id == snapshot, ct)) return Conflict();
+        return Ok(new SubjectGradebookPage(rows, summary, total, page, request.PageSize, snapshot.Value));
     }
 
     [HttpPost("master-classes"), Authorize(Roles = "Admin,SchoolAdministration,Principal")]
@@ -197,7 +217,8 @@ public sealed partial class SubjectGradebooksController(AppDbContext db, UserAcc
             master.Courses.Add(new MasterClassCourse { CanvasCourseId = courseId });
         if (id is null) db.MasterClasses.Add(master);
         await db.SaveChangesAsync(ct);
-        cache?.Remove($"gradebook-options:{access.Current.UserId}:{access.Current.CacheKey}");
+        var build = await db.CanvasDashboardAggregateBuilds.MaxAsync(b => (int?)b.Id, ct);
+        cache?.Remove($"gradebook-options:{build}:{access.Current.UserId}:{access.Current.CacheKey}");
         return Ok(new MasterClassResult(master.Id, master.Name, master.GradeLevel, ids));
     }
 }
@@ -233,7 +254,7 @@ public sealed record SubjectGradebookRow(string Id, int StudentId, string Studen
     DateTime? DueAt, DateTime? SubmittedAt, double? Score, double? PointsPossible, string? Letter, string? WorkflowState,
     bool Missing, bool Late, bool Excused);
 public sealed record SubjectGradebookPage(List<SubjectGradebookRow> Items, SubjectGradebookSummary Summary,
-    int TotalCount, int Page, int PageSize);
+    int TotalCount, int Page, int PageSize, int SnapshotId);
 public sealed record SaveMasterClass
 {
     [Required, MaxLength(255)] public string Name { get; init; } = "";

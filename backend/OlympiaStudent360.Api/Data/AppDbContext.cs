@@ -66,6 +66,8 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
     public DbSet<CanvasSubmission> CanvasSubmissions { get; set; }
     public DbSet<CanvasDashboardMetricAggregate> CanvasDashboardMetricAggregates { get; set; }
     public DbSet<CanvasLeadershipReportAggregate> CanvasLeadershipReportAggregates { get; set; }
+    public DbSet<CanvasGradebookDetail> CanvasGradebookDetails { get; set; }
+    public DbSet<CanvasGradebookTotal> CanvasGradebookTotals { get; set; }
     public DbSet<CanvasSemesterGrade> CanvasSemesterGrades { get; set; }
     public DbSet<CanvasDashboardAggregateBuild> CanvasDashboardAggregateBuilds { get; set; }
     public DbSet<CanvasReportCourseChange> CanvasReportCourseChanges { get; set; }
@@ -818,6 +820,8 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
             enrollment.HasIndex(e => e.CanvasUserId);
             enrollment.HasIndex(e => e.CanvasCourseSectionId);
             enrollment.HasIndex(e => e.StudentProfileId);
+            enrollment.HasIndex(e => new { e.CanvasCourseId, e.StudentProfileId })
+                .HasDatabaseName("IX_CanvasEnrollments_GradebookOptions");
             enrollment.HasOne(e => e.Course).WithMany(c => c.Enrollments)
                 .HasForeignKey(e => e.CanvasCourseId)
                 .HasPrincipalKey(c => c.CanvasCourseId)
@@ -943,6 +947,30 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        modelBuilder.Entity<CanvasGradebookDetail>(row =>
+        {
+            row.Property(x => x.AcademicYear).HasMaxLength(9);
+            row.Property(x => x.Term).HasMaxLength(3);
+            row.Property(x => x.Grade).HasMaxLength(50);
+            row.Property(x => x.WorkflowState).HasMaxLength(50);
+            row.Property(x => x.Category).HasMaxLength(12);
+            row.HasKey(x => x.SubmissionKey);
+            row.Property(x => x.SubmissionKey).ValueGeneratedNever();
+            row.HasIndex(x => new { x.AcademicYear, x.Term, x.StudentProfileId, x.CanvasCourseId }).HasDatabaseName("IX_CanvasGradebookDetails_1");
+            row.HasIndex(x => new { x.CanvasCourseId, x.AcademicYear, x.Term }).HasDatabaseName("IX_CanvasGradebookDetails_2");
+            row.HasIndex(x => x.CanvasAssignmentId).HasDatabaseName("IX_CanvasGradebookDetails_3");
+            row.HasIndex(x => new { x.AcademicYear, x.DueAt }).HasDatabaseName("IX_CanvasGradebookDetails_4");
+        });
+
+        modelBuilder.Entity<CanvasGradebookTotal>(row =>
+        {
+            row.Property(x => x.AcademicYear).HasMaxLength(9);
+            row.Property(x => x.Term).HasMaxLength(3);
+            row.HasKey(x => new { x.AcademicYear, x.Term, x.StudentProfileId, x.CanvasCourseId });
+            row.HasIndex(x => new { x.CanvasCourseId, x.AcademicYear, x.Term }).HasDatabaseName("IX_CanvasGradebookTotals_1");
+            row.HasIndex(x => new { x.AcademicYear, x.StudentProfileId }).HasDatabaseName("IX_CanvasGradebookTotals_2");
+        });
+
         modelBuilder.Entity<CanvasSemesterGrade>(row =>
         {
             // No warehouse FKs: the last published snapshot must survive an import.
@@ -951,6 +979,7 @@ public partial class AppDbContext : IdentityDbContext<ApplicationUser>, IDataPro
                 .HasDatabaseName("IX_CanvasSemesterGrades_Roster");
             row.Property(x => x.AcademicYear).HasMaxLength(9);
             row.Property(x => x.Term).HasMaxLength(3);
+            row.Property(x => x.AssessmentPoints).HasColumnType("text");
             row.Property(x => x.Hs2Sum).HasPrecision(28, 16);
             row.Property(x => x.Hs3Sum).HasPrecision(28, 16);
             row.HasIndex(x => x.CanvasCourseId);

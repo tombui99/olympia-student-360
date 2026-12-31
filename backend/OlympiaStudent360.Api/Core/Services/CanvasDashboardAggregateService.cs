@@ -18,7 +18,7 @@ public sealed class CanvasDashboardAggregateService
 {
     // v7 already contains compatible dashboard/leadership rows. Upgrade only the semester facts.
     private const int DashboardSchemaVersion = 7;
-    public const int ReportSchemaVersion = 8;
+    public const int ReportSchemaVersion = 9;
     public const string FinalScoreAverage = "canvas-final-score-avg";
     public const string CurrentScoreAverage = "canvas-current-score-avg";
     public const string SubmissionScoreAverage = "canvas-submission-score-percent-avg";
@@ -68,11 +68,12 @@ public sealed class CanvasDashboardAggregateService
             {
                 // Adopt an existing compatible snapshot without rewriting its historical rows.
                 // Later period edits are detected by a hash, including deleted periods.
+                // Version 8 already includes the Canvas grading calendar in its hash.
                 var backfill = build.SchemaVersion < ReportSchemaVersion;
                 var periodsChanged = build.PeriodConfigurationHash is null
                     ? await _db.AcademicPeriods.AnyAsync(item => item.CreatedAt > build.CompletedAtUtc ||
                         item.UpdatedAt > build.CompletedAtUtc, cancellationToken)
-                    : build.PeriodConfigurationHash != (backfill ? PeriodHash(periods) : periodHash);
+                    : build.PeriodConfigurationHash != (build.SchemaVersion < 8 ? PeriodHash(periods) : periodHash);
                 if (periodsChanged)
                     return await RebuildCoreAsync(cancellationToken, latestRunId, periods: periods);
                 if (build.PeriodConfigurationHash is null && !backfill)

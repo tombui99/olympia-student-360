@@ -89,12 +89,18 @@ public sealed partial class MySqlResilienceTests
     }
 
     [Fact]
-    public void SemesterAssessmentMarksUseEqualWeightAndRoundOnlyAfterScaling()
+    public void CanvasGroupUsesTotalPointsAndRoundsOnce()
     {
-        Assert.Equal(9d, SubjectGradebooksController.AssessmentMean([(45, 50)]));
-        Assert.Equal(8.4d, SubjectGradebooksController.AssessmentMean([(45, 50), (7.7, 10)]));
-        Assert.Equal(4.5d, SubjectGradebooksController.AssessmentMean([(45, 50), (0, 10), (null, 10)]));
-        Assert.Null(SubjectGradebooksController.AssessmentMean([(null, 10), (5, 0), (5, null)]));
+        var group = new CanvasSemesterGradeBuilder.GroupPoints();
+        Assert.Null(group.Mark());
+        group.Possible = 19;
+        group.Earned = 17;
+        Assert.Equal(8.9d, group.Mark());
+        group.Possible = 50;
+        group.Earned = 45;
+        Assert.Equal(9d, group.Mark());
+        group.Earned = 0;
+        Assert.Equal(0d, group.Mark());
     }
 
     [MySqlFact]
@@ -111,6 +117,16 @@ public sealed partial class MySqlResilienceTests
         var submission = new CanvasSubmission { Student = student, Assignment = work, CanvasUserId = 4,
             CanvasCourseId = 100, CanvasSubmissionId = 600, WorkflowState = "graded", Score = 45, GradedAt = due };
         db.CanvasSubmissions.Add(submission);
+        foreach (var (id, earned, possible) in new[] { (501, 7, 9), (502, 10, 10) })
+        {
+            db.CanvasSubmissions.Add(new CanvasSubmission
+            {
+                Student = student, CanvasUserId = 4, CanvasCourseId = 100, CanvasSubmissionId = id + 100,
+                WorkflowState = "graded", Score = earned, GradedAt = due,
+                Assignment = new CanvasAssignment { CanvasAssignmentId = id, Course = course, Published = true,
+                    AssignmentGroupName = "HK1-HS1.3", PointsPossible = possible }
+            });
+        }
         var enrollment = new CanvasEnrollment { Course = course, Student = student, CanvasEnrollmentId = 400, CanvasUserId = 4 };
         db.CanvasCourseScores.Add(new CanvasCourseScore
         {
@@ -138,8 +154,12 @@ public sealed partial class MySqlResilienceTests
             var response = Assert.IsType<OkObjectResult>(await controller.Semester(request, resolver, default));
             return JsonSerializer.SerializeToElement(response.Value);
         }
+        var detail = SubjectResult(await controller.Run(request, default));
+        Assert.Equal(3, detail.Summary.Total);
+        Assert.Equal(45d, detail.Items.Single(x => x.AssignmentId == "500").Score);
         var first = await Page();
         var row = first.GetProperty("Items")[0];
+        Assert.Equal(8.9d, row.GetProperty("Coursework").GetProperty("HS1.3").GetDouble());
         Assert.Equal(9d, row.GetProperty("Hs2").GetDouble());
         Assert.Equal(8.6d, row.GetProperty("Average").GetDouble());
         var applied = request with { SnapshotId = first.GetProperty("SnapshotId").GetInt32(),
@@ -150,8 +170,9 @@ public sealed partial class MySqlResilienceTests
             var data = workbook.WorkbookPart!.WorksheetParts.Single().Worksheet
                 .Descendants<DocumentFormat.OpenXml.Spreadsheet.Row>().Last();
             var cells = data.Elements<DocumentFormat.OpenXml.Spreadsheet.Cell>().ToList();
-            Assert.Equal("9.0", cells[7].CellValue!.Text);
-            Assert.Equal("8.6", cells[9].CellValue!.Text);
+            Assert.Equal("8.9", cells[9].CellValue!.Text);
+            Assert.Equal("9.0", cells[12].CellValue!.Text);
+            Assert.Equal("8.6", cells[14].CellValue!.Text);
         }
 
         access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("Class") with { Homerooms = ["8B"] };
@@ -163,6 +184,8 @@ public sealed partial class MySqlResilienceTests
         db.CanvasReportCourseChanges.Add(new CanvasReportCourseChange { CanvasCourseId = 100, ChangedAtUtc = due });
         await db.SaveChangesAsync();
         await publisher.RefreshIfNeededAsync(default);
+        Assert.IsType<ConflictResult>((await controller.Run(request with { SnapshotId = detail.SnapshotId }, default)).Result);
+        Assert.Equal(30d, SubjectResult(await controller.Run(request, default)).Items.Single(x => x.AssignmentId == "500").Score);
         Assert.IsType<ConflictObjectResult>(await controller.Semester(applied, resolver, default, true));
         Assert.Equal(6d, (await Page()).GetProperty("Items")[0].GetProperty("Hs2").GetDouble());
     }
@@ -186,6 +209,9 @@ public sealed partial class MySqlResilienceTests
             new() { CanvasSubmissionId = 1001, CanvasCourseId = 100, Student = visible, Assignment = dated, SubmittedAt = new(2026, 11, 15) },
             new() { CanvasSubmissionId = 1002, CanvasCourseId = 100, Student = visible, Assignment = undated, SubmittedAt = new(2026, 11, 15) });
         await db.SaveChangesAsync();
+        db.CanvasSyncRuns.Add(CompletedRun(new(2026, 12, 15)));
+        await db.SaveChangesAsync();
+        await new CanvasDashboardAggregateService(db).RebuildAsync(default);
         var access = ReviewAccess(db, ReviewSnapshot("Class") with { Homerooms = ["8A"] });
         var controller = new SubjectGradebooksController(db, access.Service);
         var denied = Assert.IsType<OkObjectResult>(await controller.Assignments(200, null, null, default));
@@ -194,6 +220,8 @@ public sealed partial class MySqlResilienceTests
         Assert.Equal(2, Assert.IsAssignableFrom<IEnumerable<object>>(allowed.Value).Count());
         var request = new SubjectGradebookQuery { AcademicYear = "2026-2027", CourseId = 100 };
         Assert.Equal(2, SubjectResult(await controller.Run(request, default)).TotalCount);
+        Assert.Equal(2, (await db.CanvasGradebookTotals.SingleAsync()).Total);
+        Assert.Single(SubjectResult(await controller.Run(request with { AssignmentSearch = "Undated" }, default)).Items);
         Assert.Equal("1001", Assert.Single(SubjectResult(await controller.Run(request with { Month = 11 }, default)).Items).AssignmentId);
         access.Http.Items[UserAccessService.HttpContextItemKey] = ReviewSnapshot("All");
         var options = Assert.IsType<OkObjectResult>(await controller.Options(default));
@@ -282,6 +310,9 @@ public sealed partial class MySqlResilienceTests
                 SubmittedAt = index == 1 ? null : new(2026, 12, 1), Missing = index == 1, Late = index == 2, Excused = index == 4 });
         }
         await db.SaveChangesAsync();
+        db.CanvasSyncRuns.Add(CompletedRun(new(2026, 12, 15)));
+        await db.SaveChangesAsync();
+        await new CanvasDashboardAggregateService(db).RebuildAsync(default);
         var access = ReviewAccess(db, ReviewSnapshot("All")).Service;
         var controller = new SubjectGradebooksController(db, access);
         var master = SubjectResult(await controller.CreateMaster(new SaveMasterClass { Name = "Math 8", GradeLevel = "8", CourseIds = [100, 200] }, default));

@@ -39,7 +39,7 @@ public sealed class CanvasReportFiltersTests
     [InlineData("Hệ số 1.3", "HS1.3")]
     [InlineData(" HS1.4 (quiz) ", "HS1.4")]
     [InlineData("HS1.10", null)]
-    [InlineData("HS1.5", null)]
+    [InlineData("HS1.5", "HS1.5")]
     [InlineData("HS1.1.2", null)]
     [InlineData("HS1.1-HS1.2", null)]
     [InlineData("HS1.1-HS1.10", null)]
